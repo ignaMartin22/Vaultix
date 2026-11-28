@@ -77,6 +77,9 @@ export function decodeConfigAccount(data: Uint8Array): ConfigAccount {
     disputeDepositBps: r.u16(),
     shipDeadlineSecs: r.i64(),
     claimWindowSecs: r.i64(),
+    // TODO(C-03): read from the account once the Config layout grows (P-12).
+    deliveryOracle: PublicKey.default,
+    deliveryWindowSecs: 0n,
     maxOrderAmount: r.u64(),
     bump: r.u8(),
   };
@@ -100,12 +103,15 @@ export function decodeOrderAccount(data: Uint8Array): OrderAccount {
     disputeDepositBps: r.u16(),
     shipDeadlineSecs: r.i64(),
     claimWindowSecs: r.i64(),
+    // TODO(C-03): read from the account once the Order layout grows (P-11).
+    deliveryWindowSecs: 0n,
     listingHash: r.bytes32(),
     trackingHash: r.option(() => r.bytes32()),
     disputeDeposit: r.u64(),
     createdAt: r.i64(),
     paidAt: r.i64(),
     shippedAt: r.i64(),
+    deliveredAt: 0n,
     rentPayer: r.pubkey(),
     bump: r.u8(),
   };

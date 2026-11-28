@@ -1,4 +1,4 @@
-import { Keypair } from "@solana/web3.js";
+import { Keypair, PublicKey } from "@solana/web3.js";
 import { describe, expect, it } from "vitest";
 
 import type { OrderAccount } from "./contract";
@@ -16,12 +16,15 @@ const base: OrderAccount = {
   disputeDepositBps: 500,
   shipDeadlineSecs: 432_000n,
   claimWindowSecs: 864_000n,
+  // Not in the current on-chain layout: the decoder fills defaults.
+  deliveryWindowSecs: 0n,
   listingHash: new Uint8Array(32).fill(7),
   trackingHash: new Uint8Array(32).fill(9),
   disputeDeposit: 0n,
   createdAt: 1_750_000_000n,
   paidAt: 1_750_000_100n,
   shippedAt: 1_750_000_200n,
+  deliveredAt: 0n,
   rentPayer: Keypair.generate().publicKey,
   bump: 254,
 };
@@ -46,6 +49,8 @@ describe("decodeOrderAccount", () => {
       disputeDepositBps: 500,
       shipDeadlineSecs: 432_000n,
       claimWindowSecs: 864_000n,
+      deliveryOracle: PublicKey.default,
+      deliveryWindowSecs: 0n,
       maxOrderAmount: 500_000_000n,
       bump: 253,
     };

@@ -51,12 +51,14 @@ beforeEach(() => {
     disputeDepositBps: 500,
     shipDeadlineSecs: 432_000n,
     claimWindowSecs: 864_000n,
+    deliveryWindowSecs: DEFAULT_PROTOCOL.deliveryWindowSecs,
     listingHash: new Uint8Array(32),
     trackingHash: null,
     disputeDeposit: 0n,
     createdAt: 1n,
     paidAt: 0n,
     shippedAt: 0n,
+    deliveredAt: 0n,
     rentPayer: keys.seller.publicKey,
     bump: 255,
   };
@@ -67,6 +69,7 @@ beforeEach(() => {
     arbiter: keys.arbiter.publicKey,
     treasury: Keypair.generate().publicKey,
     allowedMint: chainOrder.mint,
+    deliveryOracle: Keypair.generate().publicKey,
     ...DEFAULT_PROTOCOL,
     bump: 255,
   };

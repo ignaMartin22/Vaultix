@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { activeDeadline, deadlineState, formatRemaining, nextCrankRun } from "./deadlines";
+import {
+  activeDeadline,
+  claimDeadline,
+  claimFallback,
+  deadlineState,
+  formatRemaining,
+  nextCrankRun,
+} from "./deadlines";
+import { CS2_DEADLINES } from "./cs2";
 import { DEFAULT_PROTOCOL, type OrderStatus } from "./vaultix/contract";
 
 const T0 = 1_750_000_000n;
 const HOUR = 3_600n;
+const DAY = 86_400n;
 
 function order(status: OrderStatus) {
   return {
@@ -13,6 +22,8 @@ function order(status: OrderStatus) {
     shippedAt: T0 + 2n * HOUR,
     shipDeadlineSecs: DEFAULT_PROTOCOL.shipDeadlineSecs,
     claimWindowSecs: DEFAULT_PROTOCOL.claimWindowSecs,
+    deliveredAt: 0n,
+    deliveryWindowSecs: DEFAULT_PROTOCOL.deliveryWindowSecs,
   };
 }
 
@@ -28,10 +39,56 @@ describe("activeDeadline", () => {
     });
   });
 
+  it("Shipped: counts the delivery window from the reported delivery", () => {
+    const shipped = { ...order("Shipped"), deliveredAt: T0 + 3n * HOUR };
+    expect(activeDeadline(shipped)).toEqual({
+      kind: "claim",
+      at: T0 + 3n * HOUR + DEFAULT_PROTOCOL.deliveryWindowSecs,
+    });
+  });
+
   it("no deadline in the other statuses", () => {
     for (const s of ["Created", "Disputed", "Released", "Refunded", "Resolved"] as const) {
       expect(activeDeadline(order(s))).toBeNull();
     }
+  });
+});
+
+// The worked examples of specs/07-entrega.md §3.2: the program must reach the
+// same dates, so these tests mirror `claim_deadline` one to one.
+describe("claimFallback / claimDeadline", () => {
+  const shippedAt = T0;
+  const physical = { shippedAt, claimWindowSecs: 7n * DAY, deliveryWindowSecs: 3n * DAY };
+  const cs2 = { shippedAt, ...CS2_DEADLINES };
+  const delivered = (order: typeof physical, days: number) => ({
+    ...order,
+    deliveredAt: shippedAt + BigInt(days) * DAY,
+  });
+
+  it("physical: a day-1 delivery releases on day 4 instead of day 7", () => {
+    expect(claimDeadline(delivered(physical, 1))).toBe(shippedAt + 4n * DAY);
+  });
+
+  it("physical: a day-6 delivery gives the buyer 3 full days (day 9)", () => {
+    expect(claimDeadline(delivered(physical, 6))).toBe(shippedAt + 9n * DAY);
+  });
+
+  it("physical: no reported delivery keeps the day-7 fallback", () => {
+    expect(claimDeadline({ ...physical, deliveredAt: 0n })).toBe(shippedAt + 7n * DAY);
+    expect(claimFallback(physical)).toBe(shippedAt + 7n * DAY);
+  });
+
+  it("cs2: detected the day after a day-1 acceptance ends on day 10", () => {
+    expect(claimDeadline(delivered(cs2, 2))).toBe(shippedAt + 10n * DAY);
+  });
+
+  it("cs2: detected on day 5 after a late acceptance ends on day 13", () => {
+    expect(claimDeadline(delivered(cs2, 5))).toBe(shippedAt + 13n * DAY);
+  });
+
+  it("cs2: never detected keeps the day-10 fallback", () => {
+    expect(claimDeadline({ ...cs2, deliveredAt: 0n })).toBe(shippedAt + 10n * DAY);
+    expect(claimFallback(cs2)).toBe(shippedAt + 10n * DAY);
   });
 });
 

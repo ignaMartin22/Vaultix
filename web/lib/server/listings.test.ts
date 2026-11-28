@@ -79,6 +79,7 @@ async function orderFor(row: ListingRow, overrides: Partial<OrderAccount> = {}):
     disputeDepositBps: 500,
     shipDeadlineSecs: 432_000n,
     claimWindowSecs: 864_000n,
+    deliveryWindowSecs: 259_200n,
     listingHash: await listingHash({
       title: row.title,
       description: row.description ?? "",
@@ -90,6 +91,7 @@ async function orderFor(row: ListingRow, overrides: Partial<OrderAccount> = {}):
     createdAt: 1n,
     paidAt: 0n,
     shippedAt: 0n,
+    deliveredAt: 0n,
     rentPayer: Keypair.generate().publicKey,
     bump: 255,
     ...overrides,

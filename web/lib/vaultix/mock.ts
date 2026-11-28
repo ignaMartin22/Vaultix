@@ -20,6 +20,8 @@ import {
 import {
   DEFAULT_PROTOCOL,
   FINAL_STATUSES,
+  MAX_CLAIM_WINDOW_SECS,
+  MIN_SHIP_DEADLINE_SECS,
   VaultixError,
   type BuildCloseOrderParams,
   type BuildConfirmReceiptParams,
@@ -44,6 +46,7 @@ import {
   orderPda,
   vaultAddress,
 } from "./pdas";
+import { claimDeadline, claimFallback } from "../deadlines";
 import {
   checkedU64,
   computeDisputeSplit,
@@ -69,7 +72,16 @@ const MOCK_DATA_PREFIX = "vaultix-mock:";
 export const MOCK_BLOCKHASH = PublicKey.default.toBase58();
 
 type MockAction =
-  | { ix: "createOrder"; seller: PublicKey; orderId: bigint; amount: bigint; listingHash: Uint8Array }
+  | {
+      ix: "createOrder";
+      seller: PublicKey;
+      orderId: bigint;
+      amount: bigint;
+      listingHash: Uint8Array;
+      shipDeadlineSecs?: bigint | null;
+      claimWindowSecs?: bigint | null;
+      deliveryWindowSecs?: bigint | null;
+    }
   | { ix: "pay"; order: PublicKey; buyer: PublicKey }
   | { ix: "markShipped"; order: PublicKey; seller: PublicKey; trackingHash: Uint8Array | null }
   | { ix: "confirmReceipt"; order: PublicKey; buyer: PublicKey }
@@ -124,6 +136,31 @@ function decodeAction(data: Buffer): MockAction | null {
 
 function assertHash(hash: Uint8Array, field: string): void {
   if (hash.length !== 32) throw new RangeError(`${field} must be 32 bytes`);
+}
+
+/**
+ * `create_order` bounds (07 §3.4): an absent argument resolves to the Config
+ * value; a seller can only widen the buyer's windows, never shrink them.
+ */
+function checkDeadlineBounds(
+  config: ConfigAccount,
+  args: {
+    shipDeadlineSecs?: bigint | null;
+    claimWindowSecs?: bigint | null;
+    deliveryWindowSecs?: bigint | null;
+  },
+): void {
+  const ship = args.shipDeadlineSecs ?? config.shipDeadlineSecs;
+  const claim = args.claimWindowSecs ?? config.claimWindowSecs;
+  const delivery = args.deliveryWindowSecs ?? config.deliveryWindowSecs;
+  const ok =
+    ship >= MIN_SHIP_DEADLINE_SECS &&
+    ship <= config.shipDeadlineSecs &&
+    claim >= config.claimWindowSecs &&
+    claim <= MAX_CLAIM_WINDOW_SECS &&
+    delivery >= config.deliveryWindowSecs &&
+    delivery <= MAX_CLAIM_WINDOW_SECS;
+  if (!ok) throw new VaultixError("InvalidDeadline");
 }
 
 // ---------------------------------------------------------------------------
@@ -185,6 +222,7 @@ export class MockVaultixClient implements VaultixClient {
         arbiter: Keypair.generate().publicKey,
         treasury: associatedTokenAddress(treasuryOwner, allowedMint),
         allowedMint,
+        deliveryOracle: Keypair.generate().publicKey,
         ...DEFAULT_PROTOCOL,
         bump: 255,
         ...options.config,
@@ -209,6 +247,26 @@ export class MockVaultixClient implements VaultixClient {
   /** Simulates `update_config` (admin-only on-chain; existing orders keep their snapshot). */
   setConfig(patch: Partial<ConfigAccount>): void {
     this.config = { ...this.requireConfig(), ...patch };
+  }
+
+  /**
+   * Simulates `mark_delivered` signed by `config.deliveryOracle` (07 §3.3):
+   * the order must be `Shipped` and `deliveredAt == 0`, and the mark has to
+   * land before the fallback (`shipped_at + claim_window_secs`) expires.
+   * Sets `deliveredAt` to the mock clock and emits `OrderDelivered`.
+   */
+  mockMarkDelivered(order: PublicKey): void {
+    const account = this.requireOrder(order);
+    if (account.status !== "Shipped") throw new VaultixError("InvalidStatus");
+    if (account.deliveredAt !== 0n) throw new VaultixError("InvalidStatus");
+    if (this.now > claimFallback(account)) throw new VaultixError("ClaimWindowClosed");
+    this.orders.set(order.toBase58(), { ...account, deliveredAt: this.now });
+    this.log.push({
+      name: "OrderDelivered",
+      order,
+      timestamp: this.now,
+      deliveredAt: this.now,
+    });
   }
 
   /** Credits USDC to the owner's ATA (like the Circle faucet). */
@@ -281,6 +339,9 @@ export class MockVaultixClient implements VaultixClient {
 
   async buildCreateOrderTx(params: BuildCreateOrderParams): Promise<Transaction> {
     assertHash(params.listingHash, "listingHash");
+    // Same bounds the program checks in `create_order` (07 §3.4), so a bad
+    // link fails before signing instead of at apply time.
+    if (this.config) checkDeadlineBounds(this.config, params);
     const order = orderPda(params.seller, params.orderId, this.programId);
     return this.build({ ix: "createOrder", ...params }, [
       { pubkey: order, isSigner: false, isWritable: true },
@@ -414,6 +475,7 @@ export class MockVaultixClient implements VaultixClient {
       if (this.orders.has(address.toBase58())) throw new VaultixError("AccountAlreadyInUse");
       if (action.amount <= 0n) throw new VaultixError("InvalidAmount");
       if (action.amount > config.maxOrderAmount) throw new VaultixError("AmountExceedsMax");
+      checkDeadlineBounds(config, action);
       this.orders.set(address.toBase58(), {
         status: "Created",
         seller: action.seller,
@@ -423,14 +485,16 @@ export class MockVaultixClient implements VaultixClient {
         amount: action.amount,
         feeBps: config.feeBps,
         disputeDepositBps: config.disputeDepositBps,
-        shipDeadlineSecs: config.shipDeadlineSecs,
-        claimWindowSecs: config.claimWindowSecs,
+        shipDeadlineSecs: action.shipDeadlineSecs ?? config.shipDeadlineSecs,
+        claimWindowSecs: action.claimWindowSecs ?? config.claimWindowSecs,
+        deliveryWindowSecs: action.deliveryWindowSecs ?? config.deliveryWindowSecs,
         listingHash: action.listingHash,
         trackingHash: null,
         disputeDeposit: 0n,
         createdAt: timestamp,
         paidAt: 0n,
         shippedAt: 0n,
+        deliveredAt: 0n,
         rentPayer: this.feePayer,
         bump: 255,
       });
@@ -491,7 +555,7 @@ export class MockVaultixClient implements VaultixClient {
       }
       case "release": {
         expectStatus("Shipped");
-        if (!(timestamp > this.add(order.shippedAt, order.claimWindowSecs))) {
+        if (!(timestamp > claimDeadline(order))) {
           throw new VaultixError("DeadlineNotReached");
         }
         this.settleRelease(address, order, vault, true);
@@ -512,7 +576,7 @@ export class MockVaultixClient implements VaultixClient {
         expectStatus("Shipped");
         this.requireBuyer(order, action.buyer);
         requireSigner(action.buyer);
-        if (timestamp > this.add(order.shippedAt, order.claimWindowSecs)) {
+        if (timestamp > claimDeadline(order)) {
           throw new VaultixError("ClaimWindowClosed");
         }
         const deposit = disputeDepositFor(order.amount, order.disputeDepositBps);
