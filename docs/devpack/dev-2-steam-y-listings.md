@@ -84,6 +84,8 @@ Mientras se resuelve el acceso real, Dev 4 puede usar `GET /api/steam/inventory/
 
 La respuesta trae `{ source: "demo", publishable: false, items }`. Los ítems tienen un `assetId` sintético con prefijo `demo-` y un `iconUrl` nulo para usar el placeholder de la grilla. Mostrar una etiqueta «Inventario de ejemplo» y deshabilitar la publicación con estos datos. La ruta no provee evidencia de persistencia, inventario vinculado ni snapshots. B-14 mantiene el contrato de lectura real y sigue pendiente del acceso a Steam.
 
+Dev 4 también puede usar `GET /api/steam/orders/demo` con la misma configuración. Devuelve `{ source: "demo", publishable: false, item, amountUnits, listingHash, trackingHash, stages }`. Las etapas `created`, `paid`, `offered`, `protected` y `released` salen de una orden nueva en el mock en memoria. Cada etapa incluye `status`, `deliveredAt` y `deadline`. Los montos y las fechas en segundos Unix se serializan como strings. La respuesta permite recorrer la simulación sin consultar Steam, escribir en Supabase ni enviar transacciones a Solana.
+
 ## B-13 · Login con Steam (OpenID)
 
 - **Depende de:** B-12
