@@ -236,6 +236,65 @@ export function mailsFor(event: Pick<OrderEventRow, "event_type" | "payload">, c
   }
 }
 
+/**
+ * Buyer mail when `markDelivered` succeeds (07 W-17, B-17). The deadline is
+ * computed with `claimDeadline(order)` so the date matches on-chain rules.
+ */
+export function deliveryRegisteredMail(ctx: MailContext, deadline: bigint): Mail {
+  const product = ctx.product ?? "tu compra";
+  const by = formatDeadline(deadline);
+  return mail(
+    "buyer",
+    `Se registró la entrega de ${product}: tenés hasta el ${by} para reclamar.`,
+    [
+      `Registramos la entrega de ${product}.`,
+      `Tenés hasta el ${by} para revisar que esté todo bien o abrir un reclamo desde la orden.`,
+      "Si todo está bien, podés confirmar la recepción antes.",
+    ],
+    ctx,
+  );
+}
+
+/** Buyer mail when a CS2 snapshot sees their Steam inventory as private (06 §5.5, B-17). */
+export function cs2BuyerPrivateMail(ctx: MailContext): Mail {
+  const product = ctx.product ?? "tu skin de CS2";
+  return mail(
+    "buyer",
+    `Hacé público tu inventario de Steam para ${product}.`,
+    [
+      `No pudimos verificar ${product} porque tu inventario de Steam está privado.`,
+      "Hacelo público durante la protección de intercambio; si sigue privado, perdés la evidencia a tu favor en caso de reclamo.",
+    ],
+    ctx,
+  );
+}
+
+/** Both-parties alert when a CS2 item returns to the seller after being in the buyer's inventory (06 §5.5, B-17). */
+export function cs2PossibleReversalMails(ctx: MailContext): Mail[] {
+  const product = ctx.product ?? "el skin de CS2";
+  return [
+    mail(
+      "buyer",
+      `Posible reversión en ${product}: el ítem volvió al vendedor.`,
+      [
+        `Detectamos que ${product} volvió al inventario de Steam del vendedor después de haber estado en el tuyo.`,
+        "Guardamos el registro como evidencia. Si el intercambio se revirtió, abrí un reclamo desde la orden antes de que venza el plazo.",
+      ],
+      ctx,
+      "Abrir reclamo",
+    ),
+    mail(
+      "seller",
+      `Posible reversión en ${product}: el ítem volvió a tu inventario.`,
+      [
+        `Detectamos que ${product} volvió a aparecer en tu inventario de Steam después de haber estado en el del comprador.`,
+        "Guardamos el registro como evidencia en caso de que el comprador abra un reclamo.",
+      ],
+      ctx,
+    ),
+  ];
+}
+
 /** Words the UI and mails never use (AGENTS.md, 05 §6). */
 export const FORBIDDEN_WORDS = [
   "wallet",

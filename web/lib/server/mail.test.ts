@@ -5,7 +5,10 @@ import type { OrderEventRow } from "./events";
 import { createNotifier, type NotifierDeps, type OutgoingMail } from "./mail";
 import {
   CS2_OFFER_REMINDER_AFTER_SECS,
+  cs2BuyerPrivateMail,
   cs2OfferReminderMail,
+  cs2PossibleReversalMails,
+  deliveryRegisteredMail,
   FORBIDDEN_WORDS,
   mailsFor,
   shouldSendCs2OfferReminder,
@@ -181,6 +184,33 @@ describe("mail templates (02 §4)", () => {
         alreadyReminded: false,
       }),
     ).toBe(false);
+  });
+
+  it("builds CS2 delivery, private-inventory, and possible-reversal mails without forbidden jargon", () => {
+    const cs2Ctx: MailContext = { product: "AK-47 | Redline (Field-Tested)", orderUrl: "https://vaultix.app/p/PDA2" };
+    // 2026-11-20 17:30 UTC = viernes 20/11, 14:30 in Buenos Aires.
+    const deadline = BigInt(Date.UTC(2026, 10, 20, 17, 30) / 1000);
+    const delivered = deliveryRegisteredMail(cs2Ctx, deadline);
+    const priv = cs2BuyerPrivateMail(cs2Ctx);
+    const reversal = cs2PossibleReversalMails(cs2Ctx);
+
+    expect(delivered.to).toBe("buyer");
+    expect(delivered.subject).toContain("Se registró la entrega");
+    expect(delivered.subject).toContain("viernes 20/11, 14:30");
+
+    expect(priv.to).toBe("buyer");
+    expect(priv.text).toContain("público");
+
+    expect(reversal.map((m) => m.to)).toEqual(["buyer", "seller"]);
+    expect(reversal[0]?.text).toContain("reclamo");
+
+    for (const m of [delivered, priv, ...reversal]) {
+      const text = `${m.subject}\n${m.text}`.toLowerCase();
+      for (const word of FORBIDDEN_WORDS) {
+        expect(text, `${m.subject}: "${word}"`).not.toMatch(new RegExp(`\\b${word}\\b`));
+      }
+      expect(m.text).toContain("https://vaultix.app/p/PDA2");
+    }
   });
 });
 
