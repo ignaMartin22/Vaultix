@@ -125,6 +125,7 @@ export function SellForm({ config, initial, busy, progress, onSubmit }: SellForm
               disputeDepositBps={config.disputeDepositBps}
               shipDeadlineSecs={config.shipDeadlineSecs}
               claimWindowSecs={config.claimWindowSecs}
+              deliveryWindowSecs={config.deliveryWindowSecs}
             />
           ) : (
             <p className="text-body text-steel">Poné el precio y te mostramos cuánto recibís y los plazos.</p>

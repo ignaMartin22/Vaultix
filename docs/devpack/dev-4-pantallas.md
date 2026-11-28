@@ -104,8 +104,8 @@ Para el hackatón **no se migra devnet** (X-06 queda para después). El código 
 
 | Momento | Comprador | Vendedor |
 | --- | --- | --- |
-| Enviado, sin entrega informada | "Si el correo no informa la entrega, el plazo vence el {fallback}" | "Cobrás el {fallback}, o antes si se informa la entrega" |
-| Entrega informada | "Entregado el {fecha}. Tenés hasta el {deadline} para reclamar" | "Entregado el {fecha}. Cobrás el {deadline}" |
+| Enviado, sin entrega informada | "Si el correo no informa la entrega, el plazo para reclamar vence el {fallback}. Si la informa, tenés {delivery_window} desde la entrega" | "Si el correo no informa la entrega, cobrás el {fallback}. Si la informa, cobrás a los {delivery_window} de la entrega, o antes si el comprador confirma" |
+| Entrega informada | "Registramos la entrega el {fecha}. Tenés hasta el {deadline} para reclamar" | "Registramos la entrega el {fecha}. Cobrás el {deadline}, o antes si el comprador confirma" |
 | CS2, aceptación detectada | "En protección hasta el {deadline}" | "Cobrás el {deadline}" |
 
   Las reglas antes de pagar explican el plazo de respaldo. El mail de la entrega lo hace Dev 3 (B-17).

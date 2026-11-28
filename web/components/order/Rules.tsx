@@ -14,6 +14,7 @@ export function Rules({ order, role }: { order: OrderAccount; role: "seller" | "
       disputeDepositBps={order.disputeDepositBps}
       shipDeadlineSecs={order.shipDeadlineSecs}
       claimWindowSecs={order.claimWindowSecs}
+      deliveryWindowSecs={order.deliveryWindowSecs}
     />
   );
 }

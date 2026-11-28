@@ -8,6 +8,8 @@ export interface RulesSummaryProps {
   disputeDepositBps: number;
   shipDeadlineSecs: bigint;
   claimWindowSecs: bigint;
+  /** Window from a reported delivery (07 §3.1); `0n` on orders from before it, which only have the one from the dispatch. */
+  deliveryWindowSecs: bigint;
 }
 
 /** "5 días" from a duration in seconds. */
@@ -26,7 +28,8 @@ export function percent(bps: number): string {
  * (03 §2): concrete amounts and plain durations first, details on demand.
  */
 export function RulesSummary(props: RulesSummaryProps) {
-  const { role, amount, feeBps, disputeDepositBps, shipDeadlineSecs, claimWindowSecs } = props;
+  const { role, amount, feeBps, disputeDepositBps, shipDeadlineSecs, claimWindowSecs, deliveryWindowSecs } = props;
+  const fromDelivery = deliveryWindowSecs > 0n;
   const { sellerNet, fee } = computeReleaseSplit(amount, feeBps);
   const deposit = disputeDepositFor(amount, disputeDepositBps);
 
@@ -35,12 +38,16 @@ export function RulesSummary(props: RulesSummaryProps) {
       ? [
           `Vas a recibir ${formatUsdc(sellerNet)}. La comisión es ${formatUsdc(fee)} (${percent(feeBps)}).`,
           `Cuando te paguen, tenés ${days(shipDeadlineSecs)} para despacharlo. Si no, le devolvemos todo al comprador.`,
-          `Cobrás cuando confirma que le llegó, o solo a los ${days(claimWindowSecs)} del envío si no reclama.`,
+          fromDelivery
+            ? `Cobrás cuando confirma que le llegó. Si no reclama, a los ${days(deliveryWindowSecs)} de la entrega que informa el correo, o a los ${days(claimWindowSecs)} del envío si no la informa.`
+            : `Cobrás cuando confirma que le llegó, o solo a los ${days(claimWindowSecs)} del envío si no reclama.`,
         ]
       : [
           `Pagás ${formatUsdc(amount)}. La plata queda en bóveda, no le llega al vendedor todavía.`,
           `Si no lo despacha en ${days(shipDeadlineSecs)}, te devolvemos todo.`,
-          `Cuando te llegue, confirmalo. Tenés ${days(claimWindowSecs)} desde el envío para reclamar si algo está mal.`,
+          fromDelivery
+            ? `Cuando te llegue, confirmalo. Si algo está mal, tenés ${days(deliveryWindowSecs)} para reclamar desde que el correo informa la entrega, o ${days(claimWindowSecs)} desde el envío si no la informa.`
+            : `Cuando te llegue, confirmalo. Tenés ${days(claimWindowSecs)} desde el envío para reclamar si algo está mal.`,
         ];
 
   return (

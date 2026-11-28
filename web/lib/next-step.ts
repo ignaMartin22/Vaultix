@@ -2,7 +2,9 @@
  * The one line each card in `/orders` shows (03 §5.5): what's next for you,
  * or the deadline, from the on-chain status. `urgent` paints it ember.
  */
+import type { ListingCategory } from "./cs2";
 import { activeDeadline, deadlineState, formatShortDate } from "./deadlines";
+import { claimStage } from "./order-status";
 import type { OrderAccount } from "./vaultix/contract";
 
 export interface NextStep {
@@ -12,8 +14,15 @@ export interface NextStep {
   action: boolean;
 }
 
-export function nextStep(order: OrderAccount | null, role: "seller" | "buyer", now: bigint): NextStep {
+export function nextStep(
+  order: OrderAccount | null,
+  role: "seller" | "buyer",
+  now: bigint,
+  category: ListingCategory = "physical",
+): NextStep {
   if (!order) return { text: "Cerrada", urgent: false, action: false };
+  // Once the delivery is registered, the date shown runs from it (07 §5).
+  const stage = claimStage(order, category);
   const deadline = activeDeadline(order);
   const state = deadline ? deadlineState(deadline.at, now) : null;
   const date = deadline ? formatShortDate(deadline.at) : "";
@@ -27,7 +36,10 @@ export function nextStep(order: OrderAccount | null, role: "seller" | "buyer", n
       case "Paid":
         return state?.expired ? step("Venció el plazo para despachar") : step(`Despachá antes del ${date}`, true);
       case "Shipped":
-        return state?.expired ? step("Ya podés cobrar", true) : step(`Se libera el ${date}`);
+        if (state?.expired) return step("Ya podés cobrar", true);
+        if (stage === "delivered") return step(`Entregado: cobrás el ${date}`);
+        if (stage === "protected") return step(`Cobrás el ${date}`);
+        return step(`Se libera el ${date}`);
       case "Disputed":
         return step("Reclamo abierto: subí tu evidencia", true);
       case "Released":
@@ -44,7 +56,10 @@ export function nextStep(order: OrderAccount | null, role: "seller" | "buyer", n
     case "Paid":
       return state?.expired ? step("Pedí el reembolso", true) : step(`Lo despachan antes del ${date}`);
     case "Shipped":
-      return state?.expired ? step("Venció el plazo para reclamar") : step(`Confirmá cuando llegue (hasta el ${date})`, true);
+      if (state?.expired) return step("Venció el plazo para reclamar");
+      if (stage === "delivered") return step(`Entregado: confirmá o reclamá hasta el ${date}`, true);
+      if (stage === "protected") return step(`En protección hasta el ${date}`);
+      return step(`Confirmá cuando llegue (hasta el ${date})`, true);
     case "Disputed":
       return step("Reclamo abierto: subí tu evidencia", true);
     case "Released":
