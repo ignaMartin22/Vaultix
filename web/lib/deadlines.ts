@@ -8,6 +8,12 @@
  */
 import type { OrderAccount } from "./vaultix/contract";
 
+/**
+ * Safety margin against a lagging server clock: the backend only acts on a
+ * deadline once it is this far behind it (crank) or ahead of it (oracle).
+ */
+export const CLOCK_MARGIN_SECS = 60n;
+
 /** Deadlines closer than this are highlighted with `ember` (03 §3). */
 export const URGENT_WINDOW_SECS = 24n * 60n * 60n;
 

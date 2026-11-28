@@ -17,7 +17,14 @@ describe("parseServerEnv", () => {
       sponsorDailyLimit: 20,
       criptoyaExchange: "lemoncash",
       feePayerSecretKey: undefined,
+      deliveryOracleSecret: undefined,
     });
+  });
+
+  it("keeps optional secrets passthrough", () => {
+    expect(
+      parseServerEnv({ ...VALID, DELIVERY_ORACLE_SECRET: "[1,2,3]", FEE_PAYER_SECRET_KEY: "[4,5]" }),
+    ).toMatchObject({ deliveryOracleSecret: "[1,2,3]", feePayerSecretKey: "[4,5]" });
   });
 
   it("lists every missing required variable at once", () => {

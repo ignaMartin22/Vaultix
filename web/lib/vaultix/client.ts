@@ -24,6 +24,7 @@ import {
   type BuildCloseOrderParams,
   type BuildConfirmReceiptParams,
   type BuildCreateOrderParams,
+  type BuildMarkDeliveredParams,
   type BuildMarkShippedParams,
   type BuildOpenDisputeParams,
   type BuildPayParams,
@@ -192,6 +193,18 @@ export class AnchorVaultixClient implements VaultixClient {
     const ix = await this.program.methods
       .markShipped(p.trackingHash ? [...p.trackingHash] : null)
       .accountsStrict({ seller: p.seller, order: p.order })
+      .instruction();
+    return this.tx([ix]);
+  }
+
+  /**
+   * `mark_delivered` (07 §3.3): the backend oracle reports the delivery. Not
+   * on `VaultixClient` — only the server signer uses it, never the sponsor.
+   */
+  async buildMarkDeliveredTx(p: BuildMarkDeliveredParams): Promise<Transaction> {
+    const ix = await this.program.methods
+      .markDelivered()
+      .accountsStrict({ oracle: p.oracle, config: configPda(this.programId), order: p.order })
       .instruction();
     return this.tx([ix]);
   }

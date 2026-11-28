@@ -168,6 +168,13 @@ export interface BuildMarkShippedParams extends MarkShippedArgs {
   seller: PublicKey;
 }
 
+/** `mark_delivered` (07 §3.3): backend only, never user-sponsored. */
+export interface BuildMarkDeliveredParams {
+  order: PublicKey;
+  /** Must equal `config.deliveryOracle` (07 §4.3). */
+  oracle: PublicKey;
+}
+
 export interface BuildConfirmReceiptParams {
   order: PublicKey;
   buyer: PublicKey;

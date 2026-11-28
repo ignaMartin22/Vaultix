@@ -10,7 +10,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import type { Keypair, PublicKey, Transaction } from "@solana/web3.js";
 
-import { activeDeadline } from "../deadlines";
+import { activeDeadline, CLOCK_MARGIN_SECS } from "../deadlines";
 import { AnchorVaultixClient } from "../vaultix/client";
 import type { OrderAccount, OrderStatus } from "../vaultix/contract";
 import { readOrdersByStatus } from "./chain";
@@ -20,8 +20,7 @@ import { parseSecretKey, solanaConnection } from "./fee-payer";
 
 export type CrankAction = "refund_unshipped" | "release" | "close_order";
 
-/** Leave a margin so our clock being a bit ahead of the cluster's doesn't waste a transaction. */
-export const CLOCK_MARGIN_SECS = 60n;
+export { CLOCK_MARGIN_SECS };
 /** Keeps one run within the serverless time limit; the rest goes in the next run. */
 export const MAX_ACTIONS_PER_RUN = 25;
 
