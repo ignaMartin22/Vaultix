@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../server/errors";
 import { validateSponsoredTx } from "../server/sponsor-validate";
 import { AnchorVaultixClient } from "./client";
-import { DEFAULT_PROTOCOL, type ConfigAccount, type OrderAccount } from "./contract";
+import { DEFAULT_PROTOCOL, type BuildCreateOrderParams, type ConfigAccount, type OrderAccount } from "./contract";
 import idl from "./idl.json";
 import { associatedTokenAddress, configPda, orderPda, TOKEN_PROGRAM_ID } from "./pdas";
 import { encodeConfig, encodeOrder } from "./test-encode";
@@ -28,9 +28,7 @@ const config: ConfigAccount = {
   treasury: Keypair.generate().publicKey,
   allowedMint: mint,
   ...DEFAULT_PROTOCOL,
-  // The current on-chain layout has no delivery fields: decode fills defaults.
-  deliveryOracle: PublicKey.default,
-  deliveryWindowSecs: 0n,
+  deliveryOracle: Keypair.generate().publicKey,
   bump: 255,
 };
 
@@ -46,7 +44,7 @@ function orderAccount(patch: Partial<OrderAccount> = {}): OrderAccount {
     disputeDepositBps: 500,
     shipDeadlineSecs: 432_000n,
     claimWindowSecs: 864_000n,
-    deliveryWindowSecs: 0n,
+    deliveryWindowSecs: 259_200n,
     listingHash: new Uint8Array(32).fill(1),
     trackingHash: null,
     disputeDeposit: 0n,
@@ -139,6 +137,34 @@ describe("AnchorVaultixClient builders pass the sponsor rules", () => {
     expect(keys[1]).toBe(feePayer.publicKey.toBase58()); // payer
     expect(keys[4]).toBe(order.toBase58());
     expect(keys[5]).toBe(associatedTokenAddress(order, mint).toBase58()); // vault
+  });
+
+  it("create_order encodes the three optional deadlines (None when absent)", async () => {
+    const dataOf = async (
+      deadlines: Pick<BuildCreateOrderParams, "shipDeadlineSecs" | "claimWindowSecs" | "deliveryWindowSecs">,
+    ) => {
+      const tx = await client.buildCreateOrderTx({
+        seller: seller.publicKey,
+        orderId: ORDER_ID,
+        amount: 45_000_000n,
+        listingHash: new Uint8Array(32).fill(1),
+        ...deadlines,
+      });
+      return tx.instructions.find((i) => i.programId.equals(programId))!.data;
+    };
+    // discriminator (8) + order_id (8) + amount (8) + listing_hash (32) = 56.
+    const none = await dataOf({});
+    expect(none).toHaveLength(59);
+    expect([...none.subarray(56)]).toEqual([0, 0, 0]);
+
+    const some = await dataOf({ shipDeadlineSecs: 172_800n, claimWindowSecs: 864_000n, deliveryWindowSecs: 691_200n });
+    expect(some).toHaveLength(83);
+    expect(some[56]).toBe(1);
+    expect(some.readBigInt64LE(57)).toBe(172_800n);
+    expect(some[65]).toBe(1);
+    expect(some.readBigInt64LE(66)).toBe(864_000n);
+    expect(some[74]).toBe(1);
+    expect(some.readBigInt64LE(75)).toBe(691_200n);
   });
 
   it("pay and open_dispute use the buyer's USDC account", async () => {

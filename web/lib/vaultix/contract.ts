@@ -71,12 +71,13 @@ export interface ConfigAccount {
   disputeDepositBps: number;
   shipDeadlineSecs: bigint;
   claimWindowSecs: bigint;
+  maxOrderAmount: bigint;
+  bump: number;
+  // Appended by the Config v2 migration (07 §3.5): last, in this order.
   /** Key allowed to sign `mark_delivered` (07 §4.3). */
   deliveryOracle: PublicKey;
   /** Default claim window counted from the reported delivery (07 §3.5). */
   deliveryWindowSecs: bigint;
-  maxOrderAmount: bigint;
-  bump: number;
 }
 
 export interface OrderAccount {
@@ -314,6 +315,7 @@ export const VAULTIX_ERROR_NAMES = [
   "ClaimWindowClosed",
   "VaultNotEmpty",
   "MathOverflow",
+  "NotDeliveryOracle",
 ] as const;
 
 export type VaultixErrorName = (typeof VAULTIX_ERROR_NAMES)[number];

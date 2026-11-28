@@ -420,6 +420,24 @@
               32
             ]
           }
+        },
+        {
+          "name": "ship_deadline_secs",
+          "type": {
+            "option": "i64"
+          }
+        },
+        {
+          "name": "claim_window_secs",
+          "type": {
+            "option": "i64"
+          }
+        },
+        {
+          "name": "delivery_window_secs",
+          "type": {
+            "option": "i64"
+          }
         }
       ]
     },
@@ -483,6 +501,72 @@
       ]
     },
     {
+      "name": "mark_delivered",
+      "discriminator": [
+        240,
+        118,
+        188,
+        142,
+        64,
+        85,
+        107,
+        18
+      ],
+      "accounts": [
+        {
+          "name": "oracle",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "order",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  114,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "order.seller",
+                "account": "Order"
+              },
+              {
+                "kind": "account",
+                "path": "order.order_id",
+                "account": "Order"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "mark_shipped",
       "discriminator": [
         239,
@@ -542,6 +626,66 @@
               ]
             }
           }
+        }
+      ]
+    },
+    {
+      "name": "migrate_config",
+      "discriminator": [
+        92,
+        131,
+        58,
+        105,
+        210,
+        154,
+        224,
+        193
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "docs": [
+            "Pays any additional rent the realloc needs."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "docs": [
+            "pre-v2 layout, so it is decoded field-by-field below instead of via",
+            "`Account<Config>` deserialization."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "delivery_oracle",
+          "type": "pubkey"
+        },
+        {
+          "name": "delivery_window_secs",
+          "type": "i64"
         }
       ]
     },
@@ -1315,6 +1459,19 @@
       ]
     },
     {
+      "name": "OrderDelivered",
+      "discriminator": [
+        235,
+        100,
+        90,
+        112,
+        48,
+        114,
+        170,
+        75
+      ]
+    },
+    {
       "name": "OrderPaid",
       "discriminator": [
         228,
@@ -1452,6 +1609,11 @@
       "code": 6016,
       "name": "MathOverflow",
       "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6017,
+      "name": "NotDeliveryOracle",
+      "msg": "Signer is not the configured delivery oracle"
     }
   ],
   "types": [
@@ -1502,6 +1664,20 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "delivery_oracle",
+            "docs": [
+              "Backend key allowed to call `mark_delivered`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "delivery_window_secs",
+            "docs": [
+              "Claim window counted from a reported delivery."
+            ],
+            "type": "i64"
           }
         ]
       }
@@ -1519,6 +1695,10 @@
             "type": "pubkey"
           },
           {
+            "name": "delivery_oracle",
+            "type": "pubkey"
+          },
+          {
             "name": "fee_bps",
             "type": "u16"
           },
@@ -1532,6 +1712,10 @@
           },
           {
             "name": "claim_window_secs",
+            "type": "i64"
+          },
+          {
+            "name": "delivery_window_secs",
             "type": "i64"
           },
           {
@@ -1668,6 +1852,13 @@
             "type": "i64"
           },
           {
+            "name": "delivery_window_secs",
+            "docs": [
+              "Claim window counted from a reported delivery (07 §3.1)."
+            ],
+            "type": "i64"
+          },
+          {
             "name": "listing_hash",
             "type": {
               "array": [
@@ -1701,6 +1892,13 @@
           },
           {
             "name": "shipped_at",
+            "type": "i64"
+          },
+          {
+            "name": "delivered_at",
+            "docs": [
+              "Unix seconds set by `mark_delivered`; 0 = delivery not reported (07 §3.1)."
+            ],
             "type": "i64"
           },
           {
@@ -1763,6 +1961,26 @@
                 32
               ]
             }
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OrderDelivered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "order",
+            "type": "pubkey"
+          },
+          {
+            "name": "delivered_at",
+            "type": "i64"
           },
           {
             "name": "timestamp",

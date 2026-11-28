@@ -20,6 +20,7 @@ export const EVENT_TYPES = [
   "OrderCreated",
   "OrderPaid",
   "OrderShipped",
+  "OrderDelivered",
   "OrderReleased",
   "OrderRefunded",
   "DisputeOpened",

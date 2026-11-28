@@ -17,6 +17,10 @@ export const CONFIG_DISCRIMINATOR = discriminator("Config");
 /** Byte offsets for `getProgramAccounts` memcmp filters on `Order`. */
 export const ORDER_OFFSETS = { status: 8, seller: 9, buyerTag: 41 } as const;
 
+/** Account sizes, discriminator included (8 + `InitSpace` of state.rs). */
+export const ORDER_ACCOUNT_SIZE = 288;
+export const CONFIG_ACCOUNT_SIZE = 205;
+
 class Reader {
   private offset = 0;
   constructor(private readonly view: DataView, private readonly bytes: Uint8Array) {}
@@ -77,11 +81,11 @@ export function decodeConfigAccount(data: Uint8Array): ConfigAccount {
     disputeDepositBps: r.u16(),
     shipDeadlineSecs: r.i64(),
     claimWindowSecs: r.i64(),
-    // TODO(C-03): read from the account once the Config layout grows (P-12).
-    deliveryOracle: PublicKey.default,
-    deliveryWindowSecs: 0n,
     maxOrderAmount: r.u64(),
     bump: r.u8(),
+    // Appended by the Config v2 migration (07 §3.5): last, in this order.
+    deliveryOracle: r.pubkey(),
+    deliveryWindowSecs: r.i64(),
   };
 }
 
@@ -103,15 +107,14 @@ export function decodeOrderAccount(data: Uint8Array): OrderAccount {
     disputeDepositBps: r.u16(),
     shipDeadlineSecs: r.i64(),
     claimWindowSecs: r.i64(),
-    // TODO(C-03): read from the account once the Order layout grows (P-11).
-    deliveryWindowSecs: 0n,
+    deliveryWindowSecs: r.i64(),
     listingHash: r.bytes32(),
     trackingHash: r.option(() => r.bytes32()),
     disputeDeposit: r.u64(),
     createdAt: r.i64(),
     paidAt: r.i64(),
     shippedAt: r.i64(),
-    deliveredAt: 0n,
+    deliveredAt: r.i64(),
     rentPayer: r.pubkey(),
     bump: r.u8(),
   };
