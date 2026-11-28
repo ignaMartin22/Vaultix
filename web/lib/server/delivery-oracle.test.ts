@@ -15,7 +15,7 @@ import {
 import idl from "../vaultix/idl.json";
 import { configPda, PROGRAM_ID } from "../vaultix/pdas";
 import { CLOCK_MARGIN_SECS } from "./crank";
-import { createDeliveryOracle, type DeliveryOracleDeps } from "./delivery-oracle";
+import { createDeliveryOracle, isOracleConfigured, type DeliveryOracleDeps } from "./delivery-oracle";
 
 const NOW = 2_000_000_000n;
 const SHIP = 432_000n;
@@ -313,5 +313,35 @@ describe("secret containment", () => {
       .map(rel)
       .filter((f) => !allowed.has(f));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("isOracleConfigured", () => {
+  it("returns false when mock mode, secret missing, config missing, or legacy default oracle", async () => {
+    const readConfig = vi.fn(async () => config());
+    expect(await isOracleConfigured({ useMock: true, oracleSecret: ORACLE_SECRET, readConfig })).toBe(false);
+    expect(await isOracleConfigured({ useMock: false, oracleSecret: undefined, readConfig })).toBe(false);
+    expect(readConfig).not.toHaveBeenCalled();
+
+    expect(
+      await isOracleConfigured({ useMock: false, oracleSecret: ORACLE_SECRET, readConfig: async () => null }),
+    ).toBe(false);
+    expect(
+      await isOracleConfigured({
+        useMock: false,
+        oracleSecret: ORACLE_SECRET,
+        readConfig: async () => config({ deliveryOracle: PublicKey.default }),
+      }),
+    ).toBe(false);
+  });
+
+  it("returns true when secret and non-default on-chain oracle are configured", async () => {
+    expect(
+      await isOracleConfigured({
+        useMock: false,
+        oracleSecret: ORACLE_SECRET,
+        readConfig: async () => config({ deliveryOracle: oracle.publicKey }),
+      }),
+    ).toBe(true);
   });
 });

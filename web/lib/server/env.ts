@@ -17,6 +17,7 @@ export interface ServerEnv {
   resendApiKey?: string;
   mailFrom?: string;
   arbiterEmail?: string;
+  track17ApiKey?: string;
 }
 
 const REQUIRED = [
@@ -68,6 +69,7 @@ export function parseServerEnv(source: Source): ServerEnv {
     resendApiKey: optional(source, "RESEND_API_KEY"),
     mailFrom: optional(source, "MAIL_FROM"),
     arbiterEmail: optional(source, "ARBITER_EMAIL"),
+    track17ApiKey: optional(source, "TRACK17_API_KEY"),
   };
 }
 
