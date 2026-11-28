@@ -1,10 +1,11 @@
 mod common;
 
 use anchor_lang::{
-    prelude::Pubkey, solana_program::{account::Account, instruction::Instruction}, system_program,
-    AccountDeserialize, Discriminator, InstructionData, ToAccountMetas,
+    prelude::Pubkey, solana_program::instruction::Instruction, system_program, AccountDeserialize,
+    Discriminator, InstructionData, ToAccountMetas,
 };
 use common::{assert_program_error, migrate_config_ix, TestEnv, TxResult, ONE_USDC};
+use solana_account::Account;
 use solana_keypair::Keypair;
 use solana_signer::Signer;
 use vaultix_escrow::{
