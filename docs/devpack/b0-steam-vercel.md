@@ -27,7 +27,7 @@ Se compararon ambos métodos con el mismo inventario público. Los dos devolvier
 | Steam Web API (`IEconService/GetInventoryItemsWithDescriptions`) | 200 | 566 ms | El resumen no detectó campos de inventario. |
 | Steam Community (`/inventory`) | 200 | 1016 ms | `assets`, `descriptions`, `market_hash_name`, `tradable`, `success`, `float_value` y etiqueta de sticker. |
 
-El resultado de la Web API todavía no valida la lectura del inventario. Falta identificar la estructura de esa respuesta antes de probar diez consultas desde Vercel. La observación de `float_value` corresponde solo a la respuesta local de Community y no verifica disponibilidad por ítem. [Plan de Dev 1](https://github.com/ignaMartin22/Vaultix/pull/9#issuecomment-7242087699)
+Una segunda consulta a la Web API volvió a dar HTTP 200 (541 ms), con un cuerpo de 15 caracteres y un objeto `response` sin propiedades. Steam Community volvió a entregar `assets` y `descriptions` para el mismo perfil (HTTP 200, 912 ms). La Web API no entregó inventario con la clave probada. La ronda de diez consultas desde Vercel queda descartada para esta combinación de método y acceso. La observación de `float_value` corresponde solo a la respuesta local de Community y no verifica disponibilidad por ítem. [Plan de Dev 1](https://github.com/ignaMartin22/Vaultix/pull/9#issuecomment-7242087699)
 
 ## Reproducción
 
