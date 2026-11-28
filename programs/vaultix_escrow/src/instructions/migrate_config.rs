@@ -1,4 +1,4 @@
-use anchor_lang::{prelude::*, system_program};
+use anchor_lang::{prelude::*, system_program, Discriminator};
 
 use crate::{constants::CONFIG_SEED, errors::VaultixError, events::ConfigUpdated, state::Config};
 
@@ -18,7 +18,7 @@ pub struct MigrateConfig<'info> {
     /// CHECK: the config PDA (seeds verified). Its data may still hold the
     /// pre-v2 layout, so it is decoded field-by-field below instead of via
     /// `Account<Config>` deserialization.
-    #[account(mut, seeds = [CONFIG_SEED], bump)]
+    #[account(mut, seeds = [CONFIG_SEED], bump, owner = crate::ID)]
     pub config: UncheckedAccount<'info>,
 
     pub system_program: Program<'info, System>,
@@ -36,9 +36,14 @@ pub fn handle_migrate_config(
     );
     require!(delivery_window_secs > 0, VaultixError::InvalidDeadline);
 
-    // Decode the pre-v2 layout field-by-field (8-byte discriminator skipped).
+    // Decode the pre-v2 layout field-by-field, after checking it really is a
+    // Config account (same discriminator `Account<Config>` would require).
     let config = {
         let data = config_info.try_borrow_data()?;
+        require!(
+            data[..8] == *Config::DISCRIMINATOR,
+            anchor_lang::error::ErrorCode::AccountDiscriminatorMismatch
+        );
         let body = &data[8..];
         let pk = |i: usize| Pubkey::new_from_array(body[i..i + 32].try_into().unwrap());
         let i64_at = |i: usize| i64::from_le_bytes(body[i..i + 8].try_into().unwrap());

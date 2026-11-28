@@ -424,3 +424,25 @@ fn migrate_config_rejects_non_positive_window() {
         assert_program_error(&res, VaultixError::InvalidDeadline);
     }
 }
+
+#[test]
+fn migrate_config_rejects_an_account_without_the_config_discriminator() {
+    let mut s = setup();
+    let admin = s.admin.pubkey();
+    write_old_config(&mut s, &admin);
+    let mut account = s.env.svm.get_account(&s.config).unwrap();
+    account.data[0] ^= 0xff;
+    s.env.svm.set_account(s.config, account).unwrap();
+
+    let admin_kp = s.admin.insecure_clone();
+    let res = migrate(&mut s, &admin_kp, Pubkey::new_unique(), 259_200);
+    let code = anchor_lang::error::ErrorCode::AccountDiscriminatorMismatch as u32;
+    match res {
+        Ok(_) => panic!("expected Custom({code}), but the migration succeeded"),
+        Err(e) => assert!(
+            format!("{:?}", e.err).contains(&format!("Custom({code})")),
+            "expected Custom({code}), got {:?}",
+            e.err
+        ),
+    }
+}
