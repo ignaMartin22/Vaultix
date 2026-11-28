@@ -18,13 +18,23 @@ describe("parseServerEnv", () => {
       criptoyaExchange: "lemoncash",
       feePayerSecretKey: undefined,
       deliveryOracleSecret: undefined,
+      track17ApiKey: undefined,
     });
   });
 
   it("keeps optional secrets passthrough", () => {
     expect(
-      parseServerEnv({ ...VALID, DELIVERY_ORACLE_SECRET: "[1,2,3]", FEE_PAYER_SECRET_KEY: "[4,5]" }),
-    ).toMatchObject({ deliveryOracleSecret: "[1,2,3]", feePayerSecretKey: "[4,5]" });
+      parseServerEnv({
+        ...VALID,
+        DELIVERY_ORACLE_SECRET: "[1,2,3]",
+        FEE_PAYER_SECRET_KEY: "[4,5]",
+        TRACK17_API_KEY: "  tok-123  ",
+      }),
+    ).toMatchObject({
+      deliveryOracleSecret: "[1,2,3]",
+      feePayerSecretKey: "[4,5]",
+      track17ApiKey: "tok-123",
+    });
   });
 
   it("lists every missing required variable at once", () => {

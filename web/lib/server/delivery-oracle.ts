@@ -159,3 +159,21 @@ export function markDelivered(orderPda: PublicKey): Promise<MarkDeliveredResult>
   impl ??= createDeliveryOracle(defaultDeps());
   return impl(orderPda);
 }
+
+/**
+ * Reports whether the oracle secret and on-chain oracle key are both configured,
+ * without exposing the secret outside this module (07 §4.3). Callers like the
+ * 17TRACK tracker use this to avoid spending external API quotas when
+ * `markDelivered` could only answer `skipped`.
+ */
+export async function isOracleConfigured(
+  deps: Pick<DeliveryOracleDeps, "useMock" | "oracleSecret" | "readConfig"> = {
+    useMock: USE_MOCK,
+    oracleSecret: serverEnv().deliveryOracleSecret,
+    readConfig,
+  },
+): Promise<boolean> {
+  if (deps.useMock || !deps.oracleSecret) return false;
+  const config = await deps.readConfig();
+  return config !== null && !config.deliveryOracle.equals(PublicKey.default);
+}

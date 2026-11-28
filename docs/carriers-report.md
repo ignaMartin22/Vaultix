@@ -35,13 +35,17 @@ Relevamiento para **B-22** ([`specs/07-entrega.md`](../specs/07-entrega.md) §4.
 
 ## 4. Cómo funcionaría la integración con 17TRACK (cubre los 3 correos)
 
-- **Mapeo:** `andreani → 100497`, `oca → 100199`, `correo_argentino → 1121`. El correo `otro` nunca se consulta (rige el respaldo de 7 días).
+- **Mapeo (verificado en [apicarrier.all.json](https://res.17track.net/asset/carrier/info/apicarrier.all.json)):** `andreani → 100497`, `oca → 100199`, `correo_argentino → 1121`. El correo `otro` nunca se consulta (rige el respaldo de 7 días).
 - **Auth:** una sola variable de entorno opcional `TRACK17_API_KEY` (header `17token`). Si no está configurada, el cron omite el chequeo sin fallar.
+- **Privacidad:** a 17TRACK se le envía **únicamente el número de seguimiento** (y el código de correo). Nunca se envían nombres, teléfonos, direcciones ni ningún campo de `shipping_info`.
+- **Validaciones antes de marcar la entrega:**
+  - Comprobar que `trackingHash(carrier, tracking_number)` coincida con `order.trackingHash` on-chain.
+  - Aceptar `"Delivered"` solo si la fecha del evento de entrega es **posterior a `order.shippedAt`** (descarta números de paquetes viejos ya entregados).
 - **Flujo en el cron diario (`web/app/api/cron/crank/route.ts`):**
   1. Toma órdenes físicas en `Shipped` con `deliveredAt === 0` y `carrier !== "otro"`.
   2. Consulta en batch (hasta 40 envíos por request) a `POST https://api.17track.net/track/v2.2/gettrackinfo`.
-  3. Si algún número figura como no registrado en `data.rejected`, lo da de alta con `POST https://api.17track.net/track/v2.2/register` (consume 1 cuota única; al día siguiente `gettrackinfo` ya devuelve el estado sin gastar más cuota).
-  4. Para cada envío con `latest_status.status === "Delivered"`, invoca `markDelivered(orderPda)` (`B-21`).
+  3. Si algún número figura como no registrado en `data.rejected` (`code: -18019902`), lo da de alta con `POST https://api.17track.net/track/v2.2/register` (consume 1 cuota única; en la siguiente corrida `gettrackinfo` ya devuelve el estado sin gastar más cuota).
+  4. Para cada envío con `latest_status.status === "Delivered"` que pase las validaciones de hash y fecha, invoca `markDelivered(orderPda)` (`B-21`).
   5. Ante errores de red o 429, no falla el cron: se reintenta al día siguiente y, si nunca se detecta, rige el respaldo de 7 días.
 
 ---
