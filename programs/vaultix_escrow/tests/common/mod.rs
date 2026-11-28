@@ -168,10 +168,12 @@ pub fn ata(owner: &Pubkey, mint: &Pubkey) -> Pubkey {
 pub fn default_config_args(arbiter: Pubkey) -> ConfigArgs {
     ConfigArgs {
         arbiter,
+        delivery_oracle: Pubkey::new_unique(),
         fee_bps: 150,
         dispute_deposit_bps: 500,
         ship_deadline_secs: 432_000,
         claim_window_secs: 864_000,
+        delivery_window_secs: 259_200,
         max_order_amount: 500 * ONE_USDC,
     }
 }
@@ -389,6 +391,27 @@ pub fn update_config_ix(admin: Pubkey, treasury: Pubkey, args: ConfigArgs) -> In
         }
         .to_account_metas(None),
         data: vaultix_escrow::instruction::UpdateConfig { args }.data(),
+    }
+}
+
+pub fn migrate_config_ix(
+    admin: Pubkey,
+    delivery_oracle: Pubkey,
+    delivery_window_secs: i64,
+) -> Instruction {
+    Instruction {
+        program_id: vaultix_escrow::id(),
+        accounts: vaultix_escrow::accounts::MigrateConfig {
+            admin,
+            config: config_pda(),
+            system_program: system_program::ID,
+        }
+        .to_account_metas(None),
+        data: vaultix_escrow::instruction::MigrateConfig {
+            delivery_oracle,
+            delivery_window_secs,
+        }
+        .data(),
     }
 }
 
