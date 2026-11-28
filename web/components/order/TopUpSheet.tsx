@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/Feedback";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { formatUsdc } from "@/lib/amounts";
+import { topUpHref } from "@/lib/top-up";
 import { vaultixKeys } from "@/lib/tx/useVaultixTx";
 import { getVaultixClient, isMockClient } from "@/lib/vaultix/client";
 
@@ -76,6 +77,19 @@ export function TopUpSheet({ open, onClose, owner, needed, onEnough }: TopUpShee
         <p className="text-body text-steel">
           Mandá USDC a tu cuenta por la red <strong className="text-bone">Solana</strong> desde Bitso u otra app que los envíe por esa red.
           Apenas lleguen, seguimos solos.
+        </p>
+        <p className="text-label text-steel">
+          ¿Nunca compraste?{" "}
+          <a href={topUpHref("new")} target="_blank" rel="noopener noreferrer" className="link">
+            Cómo comprar USDC
+            <span className="sr-only"> (se abre en otra pestaña)</span>
+          </a>
+          . ¿Ya tenés cripto en otra app?{" "}
+          <a href={topUpHref("crypto")} target="_blank" rel="noopener noreferrer" className="link">
+            Cómo mandarlos
+            <span className="sr-only"> (se abre en otra pestaña)</span>
+          </a>
+          .
         </p>
         <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-stretch">
           {qr ? (
