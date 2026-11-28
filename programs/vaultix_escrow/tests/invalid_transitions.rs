@@ -7,9 +7,9 @@ mod common;
 
 use anchor_lang::{prelude::Pubkey, solana_program::instruction::Instruction};
 use common::{
-    assert_program_error, close_order_ix, confirm_receipt_ix, mark_shipped_ix, open_dispute_ix,
-    pay_ix, refund_unshipped_ix, release_ix, resolve_dispute_ix, Parties, Protocol, TestEnv,
-    ONE_USDC,
+    assert_program_error, close_order_ix, confirm_receipt_ix, mark_delivered_ix, mark_shipped_ix,
+    open_dispute_ix, pay_ix, refund_unshipped_ix, release_ix, resolve_dispute_ix, Parties,
+    Protocol, TestEnv, ONE_USDC,
 };
 use solana_keypair::Keypair;
 use solana_signer::Signer;
@@ -31,6 +31,7 @@ const ALL_STATUSES: [OrderStatus; 7] = [
 enum Ix {
     Pay,
     MarkShipped,
+    MarkDelivered,
     RefundUnshipped,
     ConfirmReceipt,
     Release,
@@ -40,9 +41,10 @@ enum Ix {
 }
 
 impl Ix {
-    const ALL: [Ix; 8] = [
+    const ALL: [Ix; 9] = [
         Ix::Pay,
         Ix::MarkShipped,
+        Ix::MarkDelivered,
         Ix::RefundUnshipped,
         Ix::ConfirmReceipt,
         Ix::Release,
@@ -57,7 +59,7 @@ impl Ix {
         match self {
             Ix::Pay => &[Created],
             Ix::MarkShipped | Ix::RefundUnshipped => &[Paid],
-            Ix::ConfirmReceipt | Ix::Release | Ix::OpenDispute => &[Shipped],
+            Ix::MarkDelivered | Ix::ConfirmReceipt | Ix::Release | Ix::OpenDispute => &[Shipped],
             Ix::ResolveDispute => &[Disputed],
             Ix::CloseOrder => &[Created, Released, Refunded, Resolved],
         }
@@ -109,6 +111,10 @@ fn build(s: &Setup, ix: Ix) -> (Instruction, Option<&Keypair>) {
         Ix::MarkShipped => (
             mark_shipped_ix(order, s.seller.pubkey(), None),
             Some(&s.seller),
+        ),
+        Ix::MarkDelivered => (
+            mark_delivered_ix(order, s.protocol.oracle.pubkey()),
+            Some(&s.protocol.oracle),
         ),
         Ix::RefundUnshipped => (refund_unshipped_ix(order, mint, p.buyer_token), None),
         Ix::ConfirmReceipt => (
@@ -162,6 +168,6 @@ fn every_instruction_rejects_every_status_outside_the_state_machine() {
             cases += 1;
         }
     }
-    // 8 instructions × 7 statuses − 11 allowed pairs.
-    assert_eq!(cases, 45);
+    // 9 instructions × 7 statuses − 12 allowed pairs.
+    assert_eq!(cases, 51);
 }

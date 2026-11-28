@@ -4,7 +4,7 @@ use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 use crate::{
     constants::{CONFIG_SEED, ORDER_SEED},
     errors::VaultixError,
-    instructions::shared::payout::settle_release,
+    instructions::shared::{deadline::claim_deadline, payout::settle_release},
     state::{Config, Order, OrderStatus},
 };
 
@@ -52,13 +52,9 @@ pub fn handle_release(ctx: Context<Release>) -> Result<()> {
         a.order.status == OrderStatus::Shipped,
         VaultixError::InvalidStatus
     );
-    let claim_deadline = a
-        .order
-        .shipped_at
-        .checked_add(a.order.claim_window_secs)
-        .ok_or(VaultixError::MathOverflow)?;
+    let deadline = claim_deadline(&a.order)?;
     require!(
-        Clock::get()?.unix_timestamp > claim_deadline,
+        Clock::get()?.unix_timestamp > deadline,
         VaultixError::DeadlineNotReached
     );
     settle_release(

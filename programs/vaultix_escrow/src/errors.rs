@@ -36,4 +36,6 @@ pub enum VaultixError {
     VaultNotEmpty,
     #[msg("Arithmetic overflow")]
     MathOverflow,
+    #[msg("Signer is not the configured delivery oracle")]
+    NotDeliveryOracle,
 }

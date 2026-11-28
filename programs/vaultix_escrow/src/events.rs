@@ -26,6 +26,13 @@ pub struct OrderShipped {
 }
 
 #[event]
+pub struct OrderDelivered {
+    pub order: Pubkey,
+    pub delivered_at: i64,
+    pub timestamp: i64,
+}
+
+#[event]
 pub struct OrderReleased {
     pub order: Pubkey,
     pub seller_amount: u64,
