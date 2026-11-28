@@ -73,9 +73,10 @@ Espacio con `#[derive(InitSpace)]`.
 
 ### 1.3 Máquina de estados
 
-Igual a la del `README.md`, con dos precisiones del grilleo:
+Igual a la del `README.md`, con tres precisiones del grilleo:
 
-- `claim_window` **corre desde `mark_shipped`**, no desde la entrega (el programa no tiene oráculo).
+- El plazo de reclamo es `claim_deadline(order)` (07 §3.2): `fallback = shipped_at + claim_window_secs`; `deadline = delivered_at > 0 ? delivered_at + delivery_window_secs : fallback`. `release` exige `now > deadline`; `open_dispute`, `now <= deadline` — una sola función compartida, nunca valen las dos en el mismo segundo.
+- `mark_delivered` no es una transición: anota `delivered_at` en `Shipped` sin cambiar el estado.
 - `close_order` acepta `Created` (link sin pagar, vault vacía) y los estados finales. No es una transición: cierra la cuenta.
 
 ```
@@ -95,13 +96,15 @@ Una por archivo en `instructions/`. **Cada instrucción valida el estado de entr
 | --- | --- | --- | --- | --- |
 | `initialize_config(args)` | `admin` (paga) | — → Config | `fee_bps ≤ MAX`, `deposit ≤ MAX`, plazos > 0, `treasury.mint == allowed_mint` | — |
 | `update_config(args)` | `config.admin` | Config → Config | Mismas que `initialize_config` | — |
+| `migrate_config(delivery_oracle, delivery_window_secs)` | `config.admin` | Config pre-v2 → Config | Solo admin, una sola vez; `realloc` al tamaño nuevo (07 §3.6) | — |
 | `create_order(order_id, amount, listing_hash, ship_deadline_secs?, claim_window_secs?, delivery_window_secs?)` | `seller` + `payer` (fee payer) | — → `Created` | `mint == config.allowed_mint`, `0 < amount ≤ max_order_amount`; plazos `None` = Config, con límites de 07 §3.4 (`MIN_SHIP ≤ ship ≤ config.ship`, `config.claim ≤ claim ≤ MAX_CLAIM`, `config.delivery ≤ delivery ≤ MAX_CLAIM`) | Crea la vault |
 | `pay()` | `buyer` (+ fee payer) | `Created` → `Paid` | `buyer != seller`; `buyer_token.mint == mint`, `authority == buyer` | buyer → vault: `amount` |
 | `mark_shipped(tracking_hash: Option<[u8;32]>)` | `seller` (`has_one`) | `Paid` → `Shipped` | — | — |
+| `mark_delivered()` | `config.delivery_oracle` (`address =`) | `Shipped` → `Shipped` | `delivered_at == 0`; `now ≤ shipped_at + claim_window_secs` (fallback) | — |
 | `confirm_receipt()` | `buyer` (constraint `order.buyer == Some(signer)`) | `Shipped` → `Released` | — | vault → seller: `amount − fee`; vault → treasury: `fee` |
-| `release()` | cualquiera | `Shipped` → `Released` | `now > shipped_at + claim_window_secs` | igual a `confirm_receipt` |
+| `release()` | cualquiera | `Shipped` → `Released` | `now > claim_deadline(order)` (07 §3.2) | igual a `confirm_receipt` |
 | `refund_unshipped()` | cualquiera | `Paid` → `Refunded` | `now > paid_at + ship_deadline_secs` | vault → buyer: `amount` (sin comisión) |
-| `open_dispute()` | `buyer` | `Shipped` → `Disputed` | `now ≤ shipped_at + claim_window_secs` | buyer → vault: `deposit = amount × dispute_deposit_bps / 10 000` |
+| `open_dispute()` | `buyer` | `Shipped` → `Disputed` | `now ≤ claim_deadline(order)` (07 §3.2) | buyer → vault: `deposit = amount × dispute_deposit_bps / 10 000` |
 | `resolve_dispute(buyer_share_bps: u16)` | `config.arbiter` (`address =`) | `Disputed` → `Resolved` | `buyer_share_bps ≤ 10 000` | Ver §1.5 |
 | `close_order()` | `seller` si `Created`; cualquiera si es estado final | `Created`/final → cerrada | vault con saldo 0; `rent_payer` recibe la renta | Cierra la vault (CPI `close_account`) y la `Order` |
 
@@ -141,6 +144,7 @@ Todos llevan `order: Pubkey` y `timestamp: i64`.
 | `OrderCreated` | `seller`, `order_id`, `amount`, `listing_hash` |
 | `OrderPaid` | `buyer`, `amount` |
 | `OrderShipped` | `tracking_hash: Option<[u8;32]>` |
+| `OrderDelivered` | `delivered_at` |
 | `OrderReleased` | `seller_amount`, `fee`, `by_timeout: bool` |
 | `OrderRefunded` | `buyer_amount` |
 | `DisputeOpened` | `deposit` |
@@ -150,7 +154,7 @@ Todos llevan `order: Pubkey` y `timestamp: i64`.
 
 ### 1.7 Errores (`errors.rs`)
 
-`InvalidStatus`, `NotSeller`, `NotBuyer`, `NotArbiter`, `NotAdmin`, `SellerCannotBuy`, `InvalidMint`, `InvalidAmount`, `AmountExceedsMax`, `FeeTooHigh`, `DepositTooHigh`, `InvalidDeadline`, `InvalidShareBps`, `DeadlineNotReached` (ship o claim todavía vigente), `ClaimWindowClosed`, `VaultNotEmpty`, `MathOverflow`.
+`InvalidStatus`, `NotSeller`, `NotBuyer`, `NotArbiter`, `NotAdmin`, `SellerCannotBuy`, `InvalidMint`, `InvalidAmount`, `AmountExceedsMax`, `FeeTooHigh`, `DepositTooHigh`, `InvalidDeadline`, `InvalidShareBps`, `DeadlineNotReached` (ship o claim todavía vigente), `ClaimWindowClosed`, `VaultNotEmpty`, `MathOverflow`, `NotDeliveryOracle`.
 
 ### 1.8 Seed de devnet (`scripts/`)
 

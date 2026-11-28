@@ -182,6 +182,8 @@ pub fn default_config_args(arbiter: Pubkey) -> ConfigArgs {
 pub struct Protocol {
     pub admin: Keypair,
     pub arbiter: Keypair,
+    /// The key configured as `delivery_oracle` — signs `mark_delivered`.
+    pub oracle: Keypair,
     pub mint_authority: Keypair,
     pub mint: Pubkey,
     pub treasury: Pubkey,
@@ -192,10 +194,15 @@ impl TestEnv {
     pub fn init_protocol(&mut self) -> Protocol {
         let admin = self.funded_keypair();
         let arbiter = self.funded_keypair();
+        let oracle = self.funded_keypair();
         let mint_authority = self.funded_keypair();
         let mint = self.create_mint(&mint_authority.pubkey());
         let treasury = self.create_ata(&mint, &admin.pubkey());
         let config = config_pda();
+        let args = ConfigArgs {
+            delivery_oracle: oracle.pubkey(),
+            ..default_config_args(arbiter.pubkey())
+        };
         let ix = Instruction {
             program_id: self.program_id,
             accounts: vaultix_escrow::accounts::InitializeConfig {
@@ -206,15 +213,13 @@ impl TestEnv {
                 system_program: system_program::ID,
             }
             .to_account_metas(None),
-            data: vaultix_escrow::instruction::InitializeConfig {
-                args: default_config_args(arbiter.pubkey()),
-            }
-            .data(),
+            data: vaultix_escrow::instruction::InitializeConfig { args }.data(),
         };
         self.send(&[ix], &[&admin]).unwrap();
         Protocol {
             admin,
             arbiter,
+            oracle,
             mint_authority,
             mint,
             treasury,
@@ -320,6 +325,19 @@ pub fn mark_shipped_ix(
         program_id: vaultix_escrow::id(),
         accounts: vaultix_escrow::accounts::MarkShipped { seller, order }.to_account_metas(None),
         data: vaultix_escrow::instruction::MarkShipped { tracking_hash }.data(),
+    }
+}
+
+pub fn mark_delivered_ix(order: Pubkey, oracle: Pubkey) -> Instruction {
+    Instruction {
+        program_id: vaultix_escrow::id(),
+        accounts: vaultix_escrow::accounts::MarkDelivered {
+            oracle,
+            config: config_pda(),
+            order,
+        }
+        .to_account_metas(None),
+        data: vaultix_escrow::instruction::MarkDelivered {}.data(),
     }
 }
 

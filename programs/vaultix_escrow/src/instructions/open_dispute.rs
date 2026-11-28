@@ -5,7 +5,7 @@ use crate::{
     constants::ORDER_SEED,
     errors::VaultixError,
     events::DisputeOpened,
-    instructions::shared::payout::bps_of,
+    instructions::shared::{deadline::claim_deadline, payout::bps_of},
     state::{Order, OrderStatus},
 };
 
@@ -51,11 +51,8 @@ pub fn handle_open_dispute(ctx: Context<OpenDispute>) -> Result<()> {
         order.status == OrderStatus::Shipped,
         VaultixError::InvalidStatus
     );
-    let claim_deadline = order
-        .shipped_at
-        .checked_add(order.claim_window_secs)
-        .ok_or(VaultixError::MathOverflow)?;
-    require!(now <= claim_deadline, VaultixError::ClaimWindowClosed);
+    let deadline = claim_deadline(order)?;
+    require!(now <= deadline, VaultixError::ClaimWindowClosed);
 
     let deposit = bps_of(order.amount, order.dispute_deposit_bps)?;
     order.status = OrderStatus::Disputed;

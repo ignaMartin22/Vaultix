@@ -58,6 +58,10 @@ pub mod vaultix_escrow {
         handle_mark_shipped(ctx, tracking_hash)
     }
 
+    pub fn mark_delivered(ctx: Context<MarkDelivered>) -> Result<()> {
+        handle_mark_delivered(ctx)
+    }
+
     pub fn refund_unshipped(ctx: Context<RefundUnshipped>) -> Result<()> {
         handle_refund_unshipped(ctx)
     }
