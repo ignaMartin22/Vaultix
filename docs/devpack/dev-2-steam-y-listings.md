@@ -78,6 +78,12 @@ export function matchItem(
 - **Verificación:** `pnpm test`.
 - **Commit:** `feat(server): read public cs2 inventories and parse trade urls`
 
+### Inventario de muestra para la demo
+
+Mientras se resuelve el acceso real, Dev 4 puede usar `GET /api/steam/inventory/demo` para mostrar un inventario de ejemplo. Requiere `STEAM_INVENTORY_DEMO=true` y `NEXT_PUBLIC_SOLANA_CLUSTER=devnet`, en un preview de Vercel o en desarrollo local.
+
+La respuesta trae `{ source: "demo", publishable: false, items }`. Los ítems tienen un `assetId` sintético con prefijo `demo-` y un `iconUrl` nulo para usar el placeholder de la grilla. Mostrar una etiqueta «Inventario de ejemplo» y deshabilitar la publicación con estos datos. La ruta no provee evidencia de persistencia, inventario vinculado ni snapshots. B-14 mantiene el contrato de lectura real y sigue pendiente del acceso a Steam.
+
 ## B-13 · Login con Steam (OpenID)
 
 - **Depende de:** B-12
