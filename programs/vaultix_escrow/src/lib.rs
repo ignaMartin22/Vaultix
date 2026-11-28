@@ -22,6 +22,14 @@ pub mod vaultix_escrow {
         handle_update_config(ctx, args)
     }
 
+    pub fn migrate_config(
+        ctx: Context<MigrateConfig>,
+        delivery_oracle: Pubkey,
+        delivery_window_secs: i64,
+    ) -> Result<()> {
+        handle_migrate_config(ctx, delivery_oracle, delivery_window_secs)
+    }
+
     pub fn create_order(
         ctx: Context<CreateOrder>,
         order_id: u64,

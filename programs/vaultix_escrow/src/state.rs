@@ -14,6 +14,12 @@ pub struct Config {
     pub claim_window_secs: i64,
     pub max_order_amount: u64,
     pub bump: u8,
+    // Fields below were added by the Config v2 migration (07 §3.5). Keep them
+    // appended at the end so pre-migration bytes remain a valid prefix.
+    /// Backend key allowed to call `mark_delivered`.
+    pub delivery_oracle: Pubkey,
+    /// Claim window counted from a reported delivery.
+    pub delivery_window_secs: i64,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
