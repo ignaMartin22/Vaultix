@@ -10,6 +10,8 @@ import {
   CONFIG_ACCOUNT_SIZE,
   decodeConfigAccount,
   decodeOrderAccount,
+  LEGACY_CONFIG_ACCOUNT_SIZE,
+  LEGACY_ORDER_ACCOUNT_SIZE,
   ORDER_ACCOUNT_SIZE,
   ORDER_OFFSETS,
 } from "./decode";
@@ -121,3 +123,40 @@ describe("on-chain layout", () => {
     });
   });
 });
+
+describe("legacy layouts (devnet before the X-06 migration)", () => {
+  // Old Order = new layout without delivery_window_secs [142,150) and delivered_at [247,255).
+  const legacyOrder = (o: typeof base) => {
+    const d = encodeOrder({ ...o, deliveryWindowSecs: 0n, deliveredAt: 0n });
+    const out = new Uint8Array(LEGACY_ORDER_ACCOUNT_SIZE);
+    out.set(d.subarray(0, 142), 0);
+    out.set(d.subarray(150, 247), 142);
+    out.set(d.subarray(255), 239);
+    return out;
+  };
+
+  it("decodes an old 272-byte order with the delivery fields at 0", () => {
+    const decoded = decodeOrderAccount(legacyOrder(base));
+    expect(decoded).toEqual({ ...base, deliveryWindowSecs: 0n, deliveredAt: 0n });
+  });
+
+  it("decodes an old 165-byte config with no oracle", () => {
+    const sampleConfig = {
+      admin: Keypair.generate().publicKey,
+      arbiter: Keypair.generate().publicKey,
+      treasury: Keypair.generate().publicKey,
+      allowedMint: Keypair.generate().publicKey,
+      feeBps: 150,
+      disputeDepositBps: 500,
+      shipDeadlineSecs: 432_000n,
+      claimWindowSecs: 604_800n,
+      maxOrderAmount: 500_000_000n,
+      bump: 253,
+      deliveryOracle: Keypair.generate().publicKey,
+      deliveryWindowSecs: 259_200n,
+    };
+    const config = decodeConfigAccount(encodeConfig(sampleConfig).subarray(0, LEGACY_CONFIG_ACCOUNT_SIZE));
+    expect(config).toEqual({ ...sampleConfig, deliveryOracle: PublicKey.default, deliveryWindowSecs: 0n });
+  });
+});
+

@@ -20,6 +20,14 @@ export const ORDER_OFFSETS = { status: 8, seller: 9, buyerTag: 41 } as const;
 /** Account sizes, discriminator included (8 + `InitSpace` of state.rs). */
 export const ORDER_ACCOUNT_SIZE = 288;
 export const CONFIG_ACCOUNT_SIZE = 205;
+/**
+ * Sizes before P-11/P-12. Devnet keeps these accounts until the X-06
+ * migration (07 §3.6), so the decoders read both layouts: an old account has
+ * no delivery fields, which then read as 0 / the default key (never reported,
+ * no oracle), exactly what the old program behaves like.
+ */
+export const LEGACY_ORDER_ACCOUNT_SIZE = 272;
+export const LEGACY_CONFIG_ACCOUNT_SIZE = 165;
 
 class Reader {
   private offset = 0;
@@ -72,6 +80,7 @@ function reader(data: Uint8Array, expected: Uint8Array, name: string): Reader {
 
 export function decodeConfigAccount(data: Uint8Array): ConfigAccount {
   const r = reader(data, CONFIG_DISCRIMINATOR, "Config");
+  const legacy = data.length === LEGACY_CONFIG_ACCOUNT_SIZE;
   return {
     admin: r.pubkey(),
     arbiter: r.pubkey(),
@@ -84,13 +93,14 @@ export function decodeConfigAccount(data: Uint8Array): ConfigAccount {
     maxOrderAmount: r.u64(),
     bump: r.u8(),
     // Appended by the Config v2 migration (07 §3.5): last, in this order.
-    deliveryOracle: r.pubkey(),
-    deliveryWindowSecs: r.i64(),
+    deliveryOracle: legacy ? PublicKey.default : r.pubkey(),
+    deliveryWindowSecs: legacy ? 0n : r.i64(),
   };
 }
 
 export function decodeOrderAccount(data: Uint8Array): OrderAccount {
   const r = reader(data, ORDER_DISCRIMINATOR, "Order");
+  const legacy = data.length === LEGACY_ORDER_ACCOUNT_SIZE;
 
   const statusIndex = r.u8();
   const status = ORDER_STATUSES[statusIndex];
@@ -107,14 +117,14 @@ export function decodeOrderAccount(data: Uint8Array): OrderAccount {
     disputeDepositBps: r.u16(),
     shipDeadlineSecs: r.i64(),
     claimWindowSecs: r.i64(),
-    deliveryWindowSecs: r.i64(),
+    deliveryWindowSecs: legacy ? 0n : r.i64(),
     listingHash: r.bytes32(),
     trackingHash: r.option(() => r.bytes32()),
     disputeDeposit: r.u64(),
     createdAt: r.i64(),
     paidAt: r.i64(),
     shippedAt: r.i64(),
-    deliveredAt: r.i64(),
+    deliveredAt: legacy ? 0n : r.i64(),
     rentPayer: r.pubkey(),
     bump: r.u8(),
   };
