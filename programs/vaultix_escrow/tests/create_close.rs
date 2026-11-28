@@ -38,7 +38,13 @@ fn setup() -> Setup {
 
 // TxResult is LiteSVM's own result type; boxing it would only add noise in tests.
 #[allow(clippy::result_large_err)]
-fn create_with(s: &mut Setup, mint: Pubkey, order_id: u64, amount: u64) -> TxResult {
+fn create_with(
+    s: &mut Setup,
+    mint: Pubkey,
+    order_id: u64,
+    amount: u64,
+    deadlines: [Option<i64>; 3],
+) -> TxResult {
     let seller = s.seller.pubkey();
     let order = order_pda(&seller, order_id);
     let ix = Instruction {
@@ -59,6 +65,9 @@ fn create_with(s: &mut Setup, mint: Pubkey, order_id: u64, amount: u64) -> TxRes
             order_id,
             amount,
             listing_hash: LISTING_HASH,
+            ship_deadline_secs: deadlines[0],
+            claim_window_secs: deadlines[1],
+            delivery_window_secs: deadlines[2],
         }
         .data(),
     };
@@ -69,7 +78,7 @@ fn create_with(s: &mut Setup, mint: Pubkey, order_id: u64, amount: u64) -> TxRes
 #[allow(clippy::result_large_err)]
 fn create(s: &mut Setup, amount: u64) -> TxResult {
     let mint = s.protocol.mint;
-    create_with(s, mint, ORDER_ID, amount)
+    create_with(s, mint, ORDER_ID, amount, [None; 3])
 }
 
 #[allow(clippy::result_large_err)]
@@ -130,6 +139,9 @@ fn create_order_stores_order_and_config_snapshot() {
     assert_eq!(order.dispute_deposit_bps, defaults.dispute_deposit_bps);
     assert_eq!(order.ship_deadline_secs, defaults.ship_deadline_secs);
     assert_eq!(order.claim_window_secs, defaults.claim_window_secs);
+    // None deadline args → the Config values; delivery not yet reported.
+    assert_eq!(order.delivery_window_secs, defaults.delivery_window_secs);
+    assert_eq!(order.delivered_at, 0);
 
     let vault = ata(&address, &s.protocol.mint);
     assert_eq!(s.env.token_balance(&vault), 0);
@@ -160,7 +172,7 @@ fn create_order_rejects_mint_not_allowed() {
     let mut s = setup();
     let authority = s.env.funded_keypair();
     let other_mint = s.env.create_mint(&authority.pubkey());
-    let res = create_with(&mut s, other_mint, ORDER_ID, AMOUNT);
+    let res = create_with(&mut s, other_mint, ORDER_ID, AMOUNT, [None; 3]);
     assert_program_error(&res, VaultixError::InvalidMint);
 }
 
@@ -197,11 +209,72 @@ fn create_order_requires_seller_signature() {
             order_id: ORDER_ID,
             amount: AMOUNT,
             listing_hash: LISTING_HASH,
+            ship_deadline_secs: None,
+            claim_window_secs: None,
+            delivery_window_secs: None,
         }
         .data(),
     };
     let payer = s.rent_payer.insecure_clone();
     assert!(s.env.send(&[ix], &[&payer]).is_err());
+}
+
+// ---------- per-order deadlines (07 §3.4) ----------
+
+#[test]
+fn create_order_accepts_cs2_deadlines() {
+    // CS2 values: 48 h ship, 10 d claim fallback, 8 d from delivery.
+    let mut s = setup();
+    let mint = s.protocol.mint;
+    create_with(
+        &mut s,
+        mint,
+        ORDER_ID,
+        AMOUNT,
+        [Some(172_800), Some(864_000), Some(691_200)],
+    )
+    .unwrap();
+    let order = s.env.read_order(&order_address(&s));
+    assert_eq!(order.ship_deadline_secs, 172_800);
+    assert_eq!(order.claim_window_secs, 864_000);
+    assert_eq!(order.delivery_window_secs, 691_200);
+    assert_eq!(order.delivered_at, 0);
+}
+
+#[test]
+fn create_order_accepts_deadlines_at_the_bounds() {
+    let mut s = setup();
+    let mint = s.protocol.mint;
+    create_with(
+        &mut s,
+        mint,
+        ORDER_ID,
+        AMOUNT,
+        [Some(86_400), Some(2_592_000), Some(259_200)],
+    )
+    .unwrap();
+    let order = s.env.read_order(&order_address(&s));
+    assert_eq!(order.ship_deadline_secs, 86_400);
+    assert_eq!(order.claim_window_secs, 2_592_000);
+    assert_eq!(order.delivery_window_secs, 259_200);
+}
+
+#[test]
+fn create_order_rejects_deadlines_outside_config_bounds() {
+    let cases: [[Option<i64>; 3]; 6] = [
+        [Some(86_399), None, None],    // ship below MIN_SHIP_DEADLINE_SECS
+        [Some(432_001), None, None],   // ship above the config deadline
+        [None, Some(863_999), None],   // claim below the config window
+        [None, Some(2_592_001), None], // claim above MAX_CLAIM_WINDOW_SECS
+        [None, None, Some(259_199)],   // delivery below the config window
+        [None, None, Some(2_592_001)], // delivery above MAX_CLAIM_WINDOW_SECS
+    ];
+    for deadlines in cases {
+        let mut s = setup();
+        let mint = s.protocol.mint;
+        let res = create_with(&mut s, mint, ORDER_ID, AMOUNT, deadlines);
+        assert_program_error(&res, VaultixError::InvalidDeadline);
+    }
 }
 
 // ---------- close_order ----------

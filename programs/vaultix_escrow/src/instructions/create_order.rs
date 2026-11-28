@@ -5,7 +5,7 @@ use anchor_spl::{
 };
 
 use crate::{
-    constants::{CONFIG_SEED, ORDER_SEED},
+    constants::{CONFIG_SEED, MAX_CLAIM_WINDOW_SECS, MIN_SHIP_DEADLINE_SECS, ORDER_SEED},
     errors::VaultixError,
     events::OrderCreated,
     state::{Config, Order, OrderStatus},
@@ -54,6 +54,9 @@ pub fn handle_create_order(
     order_id: u64,
     amount: u64,
     listing_hash: [u8; 32],
+    ship_deadline_secs: Option<i64>,
+    claim_window_secs: Option<i64>,
+    delivery_window_secs: Option<i64>,
 ) -> Result<()> {
     let config = &ctx.accounts.config;
     require!(amount > 0, VaultixError::InvalidAmount);
@@ -61,6 +64,28 @@ pub fn handle_create_order(
         amount <= config.max_order_amount,
         VaultixError::AmountExceedsMax
     );
+
+    // Per-order deadlines (07 §3.4): None = the Config value. The seller's own
+    // ship deadline may shrink down to MIN_SHIP_DEADLINE_SECS; the buyer's
+    // windows can only be extended past Config up to MAX_CLAIM_WINDOW_SECS.
+    if let Some(ship) = ship_deadline_secs {
+        require!(
+            ship >= MIN_SHIP_DEADLINE_SECS && ship <= config.ship_deadline_secs,
+            VaultixError::InvalidDeadline
+        );
+    }
+    if let Some(claim) = claim_window_secs {
+        require!(
+            claim >= config.claim_window_secs && claim <= MAX_CLAIM_WINDOW_SECS,
+            VaultixError::InvalidDeadline
+        );
+    }
+    if let Some(delivery) = delivery_window_secs {
+        require!(
+            delivery >= config.delivery_window_secs && delivery <= MAX_CLAIM_WINDOW_SECS,
+            VaultixError::InvalidDeadline
+        );
+    }
 
     let now = Clock::get()?.unix_timestamp;
     let order = &mut ctx.accounts.order;
@@ -74,14 +99,16 @@ pub fn handle_create_order(
         // Snapshot: later config changes don't affect this order.
         fee_bps: config.fee_bps,
         dispute_deposit_bps: config.dispute_deposit_bps,
-        ship_deadline_secs: config.ship_deadline_secs,
-        claim_window_secs: config.claim_window_secs,
+        ship_deadline_secs: ship_deadline_secs.unwrap_or(config.ship_deadline_secs),
+        claim_window_secs: claim_window_secs.unwrap_or(config.claim_window_secs),
+        delivery_window_secs: delivery_window_secs.unwrap_or(config.delivery_window_secs),
         listing_hash,
         tracking_hash: None,
         dispute_deposit: 0,
         created_at: now,
         paid_at: 0,
         shipped_at: 0,
+        delivered_at: 0,
         rent_payer: ctx.accounts.payer.key(),
         bump: ctx.bumps.order,
     });

@@ -14,9 +14,11 @@ Las reglas generales están en `AGENTS.md` (constraints de Anchor, `checked_*`, 
 ### 1.1 Constantes (`constants.rs`)
 
 ```rust
-pub const MAX_FEE_BPS: u16 = 500;               // 5%
-pub const MAX_DISPUTE_DEPOSIT_BPS: u16 = 2_000; // 20%
+pub const MAX_FEE_BPS: u16 = 500;                 // 5%
+pub const MAX_DISPUTE_DEPOSIT_BPS: u16 = 2_000;   // 20%
 pub const BPS_DENOMINATOR: u64 = 10_000;
+pub const MIN_SHIP_DEADLINE_SECS: i64 = 86_400;   // 1 hari
+pub const MAX_CLAIM_WINDOW_SECS: i64 = 2_592_000; // 30 hari
 pub const CONFIG_SEED: &[u8] = b"config";
 pub const ORDER_SEED: &[u8] = b"order";
 ```
@@ -37,6 +39,8 @@ pub const ORDER_SEED: &[u8] = b"order";
 | `claim_window_secs` | `i64` | Default 864 000 |
 | `max_order_amount` | `u64` | Default 500 000 000 |
 | `bump` | `u8` | |
+| `delivery_oracle` | `Pubkey` | Llave del backend que firma `mark_delivered` |
+| `delivery_window_secs` | `i64` | Default 259 200 (ventana desde la entrega) |
 
 **`Order`**: PDA `["order", seller, order_id.to_le_bytes()]`.
 
@@ -52,12 +56,14 @@ pub const ORDER_SEED: &[u8] = b"order";
 | `amount` | `u64` | Unidades mínimas (USDC: 6 decimales) |
 | `fee_bps` | `u16` | Copia de Config al crear |
 | `dispute_deposit_bps` | `u16` | Copia de Config al crear |
-| `ship_deadline_secs` | `i64` | Copia de Config al crear |
-| `claim_window_secs` | `i64` | Copia de Config al crear |
+| `ship_deadline_secs` | `i64` | Copia de Config al crear, salvo override por orden (§1.4) |
+| `claim_window_secs` | `i64` | Igual |
+| `delivery_window_secs` | `i64` | Ventana desde la entrega informada; igual |
 | `listing_hash` | `[u8; 32]` | SHA-256 de la publicación (§2.4) |
 | `tracking_hash` | `Option<[u8; 32]>` | Opcional en el MVP |
 | `dispute_deposit` | `u64` | 0 salvo en disputa |
 | `created_at` / `paid_at` / `shipped_at` | `i64` | 0 si todavía no ocurrió |
+| `delivered_at` | `i64` | Entrega informada por el oráculo; 0 = no informada |
 | `rent_payer` | `Pubkey` | Quien pagó la renta (el fee payer); la recupera en `close_order` |
 | `bump` | `u8` | |
 
@@ -89,7 +95,7 @@ Una por archivo en `instructions/`. **Cada instrucción valida el estado de entr
 | --- | --- | --- | --- | --- |
 | `initialize_config(args)` | `admin` (paga) | — → Config | `fee_bps ≤ MAX`, `deposit ≤ MAX`, plazos > 0, `treasury.mint == allowed_mint` | — |
 | `update_config(args)` | `config.admin` | Config → Config | Mismas que `initialize_config` | — |
-| `create_order(order_id, amount, listing_hash)` | `seller` + `payer` (fee payer) | — → `Created` | `mint == config.allowed_mint`, `0 < amount ≤ max_order_amount` | Crea la vault |
+| `create_order(order_id, amount, listing_hash, ship_deadline_secs?, claim_window_secs?, delivery_window_secs?)` | `seller` + `payer` (fee payer) | — → `Created` | `mint == config.allowed_mint`, `0 < amount ≤ max_order_amount`; plazos `None` = Config, con límites de 07 §3.4 (`MIN_SHIP ≤ ship ≤ config.ship`, `config.claim ≤ claim ≤ MAX_CLAIM`, `config.delivery ≤ delivery ≤ MAX_CLAIM`) | Crea la vault |
 | `pay()` | `buyer` (+ fee payer) | `Created` → `Paid` | `buyer != seller`; `buyer_token.mint == mint`, `authority == buyer` | buyer → vault: `amount` |
 | `mark_shipped(tracking_hash: Option<[u8;32]>)` | `seller` (`has_one`) | `Paid` → `Shipped` | — | — |
 | `confirm_receipt()` | `buyer` (constraint `order.buyer == Some(signer)`) | `Shipped` → `Released` | — | vault → seller: `amount − fee`; vault → treasury: `fee` |

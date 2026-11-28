@@ -275,6 +275,9 @@ impl TestEnv {
                 order_id,
                 amount,
                 listing_hash: [0; 32],
+                ship_deadline_secs: None,
+                claim_window_secs: None,
+                delivery_window_secs: None,
             }
             .data(),
         };
