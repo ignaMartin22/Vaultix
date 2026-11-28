@@ -1,10 +1,19 @@
 import { Keypair, type PublicKey } from "@solana/web3.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { listingHash } from "../listing-hash";
+import { CS2_ACCEPT_WINDOW_SECS, type Cs2Item, type InventorySnapshot } from "../cs2";
+import { cs2ListingHash, listingHash } from "../listing-hash";
 import { DEFAULT_PROTOCOL, type OrderAccount, type OrderStatus } from "../vaultix/contract";
 import type { AuthUser } from "./auth";
-import { createDisputesApi, parseEvidenceInput, type DisputesDeps, type EvidenceRow } from "./disputes";
+import {
+  createDisputesApi,
+  interpretSnapshotTimeline,
+  parseCs2Item,
+  parseEvidenceInput,
+  steamPartyLinks,
+  type DisputesDeps,
+  type EvidenceRow,
+} from "./disputes";
 import { ApiError } from "./errors";
 import type { ListingRow } from "./listings";
 
@@ -178,6 +187,191 @@ describe("adminDisputes", () => {
   it("is empty when nothing is disputed", async () => {
     status = "Shipped";
     await expect(api.adminDisputes(arbiter)).resolves.toEqual({ disputes: [] });
+  });
+
+  it("keeps physical disputes unchanged (no cs2 field)", async () => {
+    const { disputes } = await api.adminDisputes(arbiter);
+    expect(disputes[0]).not.toHaveProperty("cs2");
+  });
+
+  it("includes CS2 item, tradeOfferId, Steam links, v2 hash verification, and ordered snapshot readings", async () => {
+    const cs2Pda = Keypair.generate().publicKey;
+    const sellerSteamId = "76561198000000001";
+    const buyerSteamId = "76561198000000002";
+    const shippedAt = BigInt(Date.UTC(2026, 10, 10, 12, 0, 0) / 1000);
+
+    const cs2Item: Cs2Item = {
+      assetId: "1001",
+      classId: "2001",
+      instanceId: "0",
+      marketHashName: "AK-47 | Redline (Field-Tested)",
+      iconUrl: "https://steamcdn-a.akamaihd.net/economy/image/example",
+      inspectLink: null,
+      stickers: ["Sticker | FaZe Clan"],
+      nameTag: "La Roja",
+      sellerSteamId64: sellerSteamId,
+    };
+
+    const cs2Hash = await cs2ListingHash({
+      title: cs2Item.marketHashName,
+      description: "Skin tradeable",
+      amount: 25_000_000n,
+      item: {
+        marketHashName: cs2Item.marketHashName,
+        assetId: cs2Item.assetId,
+        inspectLink: cs2Item.inspectLink,
+        stickers: cs2Item.stickers,
+        nameTag: cs2Item.nameTag,
+      },
+    });
+
+    const cs2Order: OrderAccount = {
+      ...order(),
+      amount: 25_000_000n,
+      listingHash: cs2Hash,
+      shippedAt,
+    };
+
+    const t1 = new Date(Number(shippedAt + 3_600n) * 1000).toISOString();
+    const t2 = new Date(Number(shippedAt + 86_400n) * 1000).toISOString();
+    const t3 = new Date(Number(shippedAt + 172_800n) * 1000).toISOString();
+
+    const snapshots: InventorySnapshot[] = [
+      // Intentionally unsorted to verify chronological sorting.
+      { orderPda: cs2Pda.toBase58(), side: "seller", steamId64: sellerSteamId, takenAt: t3, status: "present", matchedAsset: { assetId: "1001" }, rawHash: "c".repeat(64) },
+      { orderPda: cs2Pda.toBase58(), side: "buyer", steamId64: buyerSteamId, takenAt: t3, status: "absent", matchedAsset: null, rawHash: "d".repeat(64) },
+      { orderPda: cs2Pda.toBase58(), side: "buyer", steamId64: buyerSteamId, takenAt: t2, status: "present", matchedAsset: { assetId: "9999" }, rawHash: "b".repeat(64) },
+      { orderPda: cs2Pda.toBase58(), side: "seller", steamId64: sellerSteamId, takenAt: t2, status: "absent", matchedAsset: null, rawHash: "b".repeat(64) },
+      { orderPda: cs2Pda.toBase58(), side: "buyer", steamId64: buyerSteamId, takenAt: t1, status: "error", matchedAsset: null, rawHash: null },
+    ];
+
+    const cs2Api = createDisputesApi({
+      newId: () => "e-cs2",
+      readOrder: async (p) => (p.equals(cs2Pda) ? cs2Order : null),
+      readConfig: async () => ({
+        admin: k.arbiter.publicKey,
+        arbiter: k.arbiter.publicKey,
+        treasury: Keypair.generate().publicKey,
+        allowedMint: Keypair.generate().publicKey,
+        deliveryOracle: Keypair.generate().publicKey,
+        ...DEFAULT_PROTOCOL,
+        bump: 255,
+      }),
+      readDisputedOrders: async () => [{ address: cs2Pda, account: cs2Order }],
+      insertEvidence: async () => {},
+      listEvidence: async () => [],
+      createUploadUrl: async (path) => ({ path, signedUrl: `https://up/${path}`, token: "t" }),
+      signedUrls: async () => new Map(),
+      listingsByOrder: async () => [
+        {
+          id: "l-cs2",
+          seller_pubkey: seller.pubkey,
+          title: cs2Item.marketHashName,
+          description: "Skin tradeable",
+          photo_paths: [],
+          amount_units: 25_000_000,
+          order_id: 9,
+          order_pda: cs2Pda.toBase58(),
+          listing_hash: null,
+          publication: "listed",
+          category: "cs2",
+          cs2_item: cs2Item as unknown as import("./db-types").Json,
+        },
+      ],
+      publicPhotoUrl: (p) => `https://cdn/${p}`,
+      shipments: async () => new Map(),
+      shippingInfo: async () => new Map(),
+      cs2TradeOffers: async () => new Map([[cs2Pda.toBase58(), "7123456789"]]),
+      steamIds: async () =>
+        new Map([
+          [seller.pubkey, sellerSteamId],
+          [buyer.pubkey, buyerSteamId],
+        ]),
+      inventorySnapshots: async () => snapshots,
+    });
+
+    const { disputes } = await cs2Api.adminDisputes(arbiter);
+    expect(disputes).toHaveLength(1);
+    expect(disputes[0]?.listing?.verified).toBe(true);
+    expect(disputes[0]?.cs2).toMatchObject({
+      item: cs2Item,
+      tradeOfferId: "7123456789",
+      seller: {
+        steamId64: sellerSteamId,
+        profileUrl: `https://steamcommunity.com/profiles/${sellerSteamId}`,
+        inventoryUrl: `https://steamcommunity.com/profiles/${sellerSteamId}/inventory/#730`,
+      },
+      buyer: {
+        steamId64: buyerSteamId,
+        profileUrl: `https://steamcommunity.com/profiles/${buyerSteamId}`,
+        inventoryUrl: `https://steamcommunity.com/profiles/${buyerSteamId}/inventory/#730`,
+      },
+    });
+
+    const timeline = disputes[0]?.cs2?.snapshots ?? [];
+    expect(timeline.map((s) => [s.takenAt, s.side, s.status, s.reading])).toEqual([
+      [t1, "buyer", "error", "no cuenta"],
+      [t2, "buyer", "present", "a favor del vendedor"],
+      [t2, "seller", "absent", "a favor del vendedor"],
+      [t3, "buyer", "absent", "a favor del comprador"],
+      [t3, "seller", "present", "a favor del comprador"],
+    ]);
+  });
+});
+
+describe("CS2 dispute helpers (06 §5.5)", () => {
+  const shippedAt = BigInt(Date.UTC(2026, 10, 10, 12, 0, 0) / 1000);
+  const snap = (side: "buyer" | "seller", status: InventorySnapshot["status"], offsetSecs: bigint): InventorySnapshot => ({
+    orderPda: "PDA",
+    side,
+    steamId64: side === "buyer" ? "76561198000000002" : "76561198000000001",
+    takenAt: new Date(Number(shippedAt + offsetSecs) * 1000).toISOString(),
+    status,
+    matchedAsset: null,
+    rawHash: status === "error" || status === "private" ? null : "a".repeat(64),
+  });
+
+  it("reads private buyer inventory as a favor del vendedor", () => {
+    const out = interpretSnapshotTimeline([snap("buyer", "private", 3_600n), snap("seller", "absent", 3_600n)], shippedAt);
+    expect(out[0]?.reading).toBe("a favor del vendedor");
+    expect(out[1]?.reading).toBe("no cuenta");
+  });
+
+  it("reads seller still holding item within 48 h as no cuenta, and after 48 h as a favor del comprador", () => {
+    const before48h = CS2_ACCEPT_WINDOW_SECS - 60n;
+    const after48h = CS2_ACCEPT_WINDOW_SECS + 60n;
+    const out = interpretSnapshotTimeline(
+      [
+        snap("buyer", "absent", before48h),
+        snap("seller", "present", before48h),
+        snap("buyer", "absent", after48h),
+        snap("seller", "present", after48h),
+      ],
+      shippedAt,
+    );
+    expect(out.map((s) => [s.side, s.reading])).toEqual([
+      ["buyer", "no cuenta"],
+      ["seller", "no cuenta"],
+      ["buyer", "a favor del comprador"],
+      ["seller", "a favor del comprador"],
+    ]);
+  });
+
+  it("parses snake_case cs2_item payloads and builds Steam links", () => {
+    expect(
+      parseCs2Item({
+        asset_id: "1",
+        class_id: "2",
+        instance_id: "0",
+        market_hash_name: "AWP | Asiimov",
+        icon_url: "https://cdn/awp.png",
+        inspect_link: null,
+        stickers: ["S1"],
+        name_tag: null,
+        seller_steam_id64: "76561198000000001",
+      }),
+    ).toMatchObject({ marketHashName: "AWP | Asiimov", sellerSteamId64: "76561198000000001" });
+    expect(steamPartyLinks(null)).toBeNull();
   });
 });
 
