@@ -5,8 +5,10 @@ import { SpectralHero } from "@/components/SpectralHero";
 import { OrderTrack } from "@/components/order/OrderTrack";
 import { ProtectedSeal } from "@/components/ProtectedSeal";
 import { StatusBadge } from "@/components/StatusBadge";
+import { TopUpPaths } from "@/components/TopUpPaths";
 import { ButtonLink } from "@/components/ui/Button";
 import { formatUsdc } from "@/lib/amounts";
+import { TOP_UP_ANCHORS } from "@/lib/top-up";
 import type { OrderStatus } from "@/lib/vaultix/contract";
 
 type Holder = "buyer" | "vault" | "seller";
@@ -72,26 +74,6 @@ const HOLDERS: { key: Holder; label: string; sr: string }[] = [
   { key: "buyer", label: "Comprador", sr: "La plata la tiene el comprador." },
   { key: "vault", label: "Bóveda", sr: "La plata está en bóveda." },
   { key: "seller", label: "Vendedor", sr: "La plata la tiene el vendedor." },
-];
-
-/** How to get USDC into a Vaultix account, for someone who never held any. */
-const TOP_UP: { title: string; detail: string }[] = [
-  {
-    title: "Entrá a Vaultix.",
-    detail: "Con tu email o Google. Te creamos la cuenta y tu dirección para recibir USDC.",
-  },
-  {
-    title: "Comprá USDC.",
-    detail: "En Bitso u otra app que envíe USDC por la red Solana, con pesos. Es como comprar dólares.",
-  },
-  {
-    title: "Mandalos a tu dirección.",
-    detail: "En Cuenta la copiás o escaneás el QR. En la app elegí la red Solana.",
-  },
-  {
-    title: "Listo para pagar.",
-    detail: "En unos segundos el saldo aparece en tu cuenta.",
-  },
 ];
 
 const isDevnet = (process.env.NEXT_PUBLIC_SOLANA_CLUSTER || "devnet") !== "mainnet-beta";
@@ -278,31 +260,25 @@ export default function Home() {
       </section>
 
       {/* Before the chat: a buyer who has never held USDC needs to know how to get some. */}
-      <section aria-labelledby="topup-title" className="border-b border-steel/10">
+      <section aria-labelledby="topup-title" className="relative border-b border-steel/10">
+        {/* Where the payment sheet links to (`/#no-tengo-cripto`, `/#ya-tengo-cripto`):
+            the browser scrolls to the section's top and TopUpPaths opens that tab. */}
+        <span id={TOP_UP_ANCHORS.new} aria-hidden="true" className="absolute top-0" />
+        <span id={TOP_UP_ANCHORS.crypto} aria-hidden="true" className="absolute top-0" />
         <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
           <div className="flex flex-col gap-4">
             <h2
               id="topup-title"
               className="max-w-2xl font-display text-display text-bone text-balance lg:text-display-lg"
             >
-              Cargá tu cuenta en cuatro pasos.
+              Cargá tu cuenta en minutos.
             </h2>
             <p className="max-w-xl text-subtitle text-steel text-pretty">
-              Para pagar con Vaultix necesitás USDC en tu cuenta. Si nunca compraste, se hace en
-              unos minutos.
+              Para pagar con Vaultix necesitás USDC en tu cuenta. Si nunca compraste, son cuatro
+              pasos. Si ya tenés cripto, es un envío.
             </p>
           </div>
-          <ol className="mt-12 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-4">
-            {TOP_UP.map((step, i) => (
-              <li key={step.title} className="flex flex-col gap-2 border-t border-steel/15 py-5">
-                <span className="font-mono text-label text-steel">
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                <span className="text-body font-medium text-bone text-pretty">{step.title}</span>
-                <span className="text-body text-steel text-pretty">{step.detail}</span>
-              </li>
-            ))}
-          </ol>
+          <TopUpPaths />
           <div className="mt-8 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <p className="max-w-xl border-l-2 border-plasma/70 pl-4 text-body text-bone text-pretty">
               Elegí siempre la red <strong>Solana</strong>. Si los mandás por otra red, no llegan a
