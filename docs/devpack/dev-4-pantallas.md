@@ -23,6 +23,17 @@ Trabajá con `NEXT_PUBLIC_USE_MOCK` y los tipos de T-00 (Dev 1). Las APIs de Ste
 - "Ofertado en Steam" y "En protección" son `Shipped` con otro texto. No hay estados nuevos (06 §2.4).
 - No prometer lo que el contrato no hace. Vaultix no ve el trade: lo comprueba con el inventario público.
 
+## Demo del hackatón: devnet sigue con el programa viejo
+
+Para el hackatón **no se migra devnet** (X-06 queda para después). El código de los plazos por orden y de `mark_delivered` está en `main` y testeado, pero el programa desplegado en devnet es el anterior. Para las pantallas eso significa:
+
+- **On-chain no hay plazos de CS2.** Toda orden en devnet usa los plazos de la Config: 5 días para enviar y 7 de reclamo desde el despacho. Los de CS2 (48 h, 10 días, 8 días desde la entrega) no se aplican.
+- **La entrega nunca se anota.** `deliveredAt` siempre es `0n` y `deliveryWindowSecs` también, porque el decode lee el layout viejo. La ventana corre siempre desde el despacho.
+- **Los plazos que se muestran salen de la orden**, con `activeDeadline()` / `claimDeadline()`. Nunca de `CS2_DEADLINES` ni de textos fijos. Así la demo muestra lo que el contrato hace de verdad: 7 días, no 10.
+- **Las reglas antes de pagar (W-13) y "En protección" (W-14)** se arman con esos mismos valores. Si `deliveryWindowSecs` es `0n`, no muestres "8 días desde la entrega" ni la cuenta regresiva desde la entrega. Mostrá solo el plazo desde el despacho.
+- **La validación de W-13** ("no dejar pagar un link CS2 con `deliveryWindowSecs < 691_200n`", 07 §3.4) bloquearía todos los pagos en devnet. Aplicala solo cuando la Config tenga oráculo (`config.deliveryOracle` distinto de `PublicKey.default`). En devnet, mostrá en su lugar un aviso: "La cobertura de 7 días corre desde el envío. Aceptá la oferta apenas llegue: la Trade Protection de Steam dura 7 días desde que la aceptás".
+- **En el mock** (`NEXT_PUBLIC_USE_MOCK`) sí podés probar el flujo completo: plazos de CS2, `mockMarkDelivered` y "En protección". Diseñá para los dos casos.
+
 ---
 
 ## W-11 · Elegir categoría al crear un link
