@@ -118,6 +118,7 @@ Dev 4 también puede usar `GET /api/steam/orders/demo` con la misma configuraci�
   - Exige Steam vinculado, el ítem presente y `tradable` en el inventario del vendedor (`fresh: true`) y `amount ≥ CS2_MIN_AMOUNT`. Guarda `cs2_item`.
   - `listing_hash` v2 exacto de 06 §5.3. Producto físico sigue en `v: 1`, byte por byte igual (hay tests que lo fijan).
   - La respuesta incluye los plazos que el cliente pasa a `create_order`: `CS2_DEADLINES`.
+  - Forma exacta que lee W-12: el body manda `amount` como string decimal en unidades mínimas (`"45000000"`) y la respuesta (201) es `{ id, orderId: "<u64>", orderPda, listingHash: "<hex>", uploads: [], deadlines: { shipDeadlineSecs: "172800", claimWindowSecs: "864000", deliveryWindowSecs: "691200" } }`, con los plazos en segundos como strings decimales.
 - **Verificación:** `pnpm test`.
 - **Commit:** `feat(api): create cs2 listings from the seller inventory`
 

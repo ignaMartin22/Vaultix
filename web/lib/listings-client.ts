@@ -197,3 +197,31 @@ export async function saveShippingAddress(
 export function mockShippingAddress(orderPda: string): ShippingAddress | null {
   return mockShipping.get(orderPda) ?? null;
 }
+
+// ---------------------------------------------------------------------------
+// CS2 (06 W-12)
+// ---------------------------------------------------------------------------
+
+/**
+ * Mock mode: a CS2 listing activated in this tab, so `/p` can show it. The
+ * item's image stands in for the photo; `category` and `cs2Item` come with
+ * W-13's `PublicListing`.
+ */
+export function rememberMockCs2Listing(
+  draft: Draft,
+  listing: { title: string; description: string; amount: bigint; imageUrl: string | null },
+  seller: PublicKey,
+): void {
+  mockListings.set(draft.orderPda.toBase58(), {
+    listing: {
+      id: draft.id,
+      orderPda: draft.orderPda.toBase58(),
+      title: listing.title,
+      description: listing.description,
+      amountUnits: listing.amount.toString(),
+      photoUrls: listing.imageUrl ? [listing.imageUrl] : [],
+      listingHash: toHex(draft.listingHash),
+    },
+    seller: { pubkey: seller.toBase58(), displayName: null, salesCompleted: 0 },
+  });
+}
