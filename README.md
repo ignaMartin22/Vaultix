@@ -247,7 +247,41 @@ Todas verificables on-chain o desde el backend:
 
 ## Roadmap
 
-### Cargar saldo desde cualquier red
+### Próximo a implementar
+
+Las dos se diseñan juntas: las dos necesitan saber cuándo se entregó de verdad (el paquete o el skin) y llevar esa fecha al programa.
+
+**Orden:** las dos se construyen y se prueban **en devnet**. Pasar a mainnet es el último paso de todo, con estas dos ya probadas (ver [`docs/mainnet-checklist.md`](docs/mainnet-checklist.md)).
+
+#### Categoría "Skin de CS2"
+
+**Problema.** En la venta de skins por fuera de los marketplaces, el comprador que paga en cripto no tiene protección: desde la Trade Protection de Valve (2025), el vendedor puede revertir el trade durante 7 días.
+
+**Idea.** Una segunda categoría al crear el link, con entrega por trade de Steam, ventana de reclamo de 10 días y evidencia de entrega tomada de los inventarios públicos. Spec completo en [`specs/06-cs2.md`](specs/06-cs2.md).
+
+**Cuándo.** En devnet, después de validar con vendedores de skins las preguntas del spec. Pasa a mainnet junto con todo lo demás, al final.
+
+#### Plazo de reclamo desde la entrega
+
+**Problema.** El plazo de reclamo (7 días) corre desde el despacho, porque el programa no sabe cuándo llegó el paquete. Tiene que cubrir el peor viaje, así que el vendedor espera más de lo necesario cuando el envío llega rápido, y un envío muy lento puede dejar al comprador sin tiempo para revisar.
+
+**Spec:** [`specs/07-entrega.md`](specs/07-entrega.md), integrado con CS2.
+
+**Idea.** Con el seguimiento obligatorio y consultado a la API del correo, el backend conoce la fecha real de entrega. El plazo pasa a ser **3 días desde la entrega**: el vendedor cobra antes y el comprador siempre tiene tiempo de revisar lo que recibió.
+
+**Qué hace falta.**
+
+- Seguimiento obligatorio para marcar "enviado" e integración con las APIs de los correos (Andreani, OCA, Correo Argentino).
+- Una forma confiable de llevar la entrega al programa. Por ejemplo, un oráculo o una firma del backend que registre "entregado", con un plazo máximo desde el despacho como respaldo si el correo nunca informa la entrega.
+- Un cambio en el programa: un estado o campo nuevo para la entrega y la ventana que corre desde ahí.
+
+**Cuándo.** En devnet, junto con la categoría CS2. Pasa a mainnet junto con todo lo demás, al final.
+
+### Futuras mejoras
+
+Ideas aprobadas para más adelante, sin fecha.
+
+#### Cargar saldo desde cualquier red
 
 **Problema.** Vaultix solo recibe USDC por la red Solana, y no todas las apps lo envían por ahí. Lemon, por ejemplo, usa Stellar. Quien tiene USDC en otra red no puede cargar saldo sin pasar antes por otra app.
 
@@ -269,19 +303,43 @@ Todas verificables on-chain o desde el backend:
 
 **Cuándo.** Después de mainnet-beta: necesita plata real para probarse bien.
 
-### Plazo de reclamo desde la entrega
+#### Pagar con otros tokens
 
-**Problema.** El plazo de reclamo (7 días) corre desde el despacho, porque el programa no sabe cuándo llegó el paquete. Tiene que cubrir el peor viaje, así que el vendedor espera más de lo necesario cuando el envío llega rápido, y un envío muy lento puede dejar al comprador sin tiempo para revisar.
+**Problema.** No todos tienen USDC: en el mercado cripto argentino se usa mucho USDT.
 
-**Idea.** Con el seguimiento obligatorio y consultado a la API del correo, el backend conoce la fecha real de entrega. El plazo pasa a ser **3 días desde la entrega**: el vendedor cobra antes y el comprador siempre tiene tiempo de revisar lo que recibió.
+**Idea.** La bóveda sigue en USDC. El comprador paga con USDT o SOL y un swap (Jupiter) lo convierte a USDC en el mismo pago. El vendedor siempre cobra un monto estable y el contrato no cambia. Detalle en [`specs/06-cs2.md` §5.6](specs/06-cs2.md).
+
+**Cuándo.** Mainnet-beta: Jupiter no funciona en devnet.
+
+#### Pagar en pesos sin que Vaultix toque los pesos
+
+**Problema.** Para quien no tiene cripto, comprar USDC antes de pagar es la barrera más grande. Lo natural sería pagar con pesos.
+
+**Límite que nos ponemos.** Vaultix no recibe pesos, no custodia fondos y no necesita licencias argentinas. Cambiar pesos por cripto para terceros es actividad de PSAV (inscripción en la CNV, RG 1058/2025 y RG 1172/2026), así que eso lo hace siempre un tercero registrado, con el que el usuario contrata directamente.
+
+**Idea: compra de USDC embebida.** En el pago, si no le alcanza el saldo, el comprador toca "Comprar USDC con pesos". Se abre el widget de un proveedor de compra (on-ramp) con la dirección de su cuenta de Vaultix y el monto ya cargados. El proveedor le pide su identificación, recibe los pesos y manda el USDC directo a su cuenta. Vaultix solo ve el saldo llegar on-chain y el comprador paga como siempre.
+
+- El contrato es entre el usuario y el proveedor: Vaultix no toca los pesos ni el USDC en el medio.
+- Es la versión con un botón de la guía "Cargá tu cuenta" que ya está en la landing.
+- Lo mismo al revés para el vendedor: un botón "Vender USDC por pesos" que abre el widget de venta (off-ramp) del proveedor.
 
 **Qué hace falta.**
 
-- Seguimiento obligatorio para marcar "enviado" e integración con las APIs de los correos (Andreani, OCA, Correo Argentino).
-- Una forma confiable de llevar la entrega al programa. Por ejemplo, un oráculo o una firma del backend que registre "entregado", con un plazo máximo desde el despacho como respaldo si el correo nunca informa la entrega.
-- Un cambio en el programa: un estado o campo nuevo para la entrega y la ventana que corre desde ahí.
+- Elegir un proveedor con widget que opere en Argentina, acepte pesos y envíe USDC por Solana. Sin verificar quién cumple las tres cosas hoy.
+- Confirmar en los términos del proveedor que el usuario es su cliente directo y que Vaultix solo enlaza.
+- Mostrar el costo total (la comisión del proveedor más el 1,5% de Vaultix) antes de abrir el widget.
 
-**Cuándo.** Junto con el tracking obligatorio, después de mainnet-beta.
+**Cuándo.** Mainnet-beta: los proveedores no operan con USDC de devnet.
+
+#### Stablecoins en pesos (wARS)
+
+**Qué es.** wARS es una stablecoin de Ripio que vale 1 peso. Salió en octubre de 2025 en Ethereum, World Chain y Base, y después en Polygon, BNB Chain e Hyperliquid. No encontré que esté en Solana. Su volumen todavía es chico (unos 160.000–200.000 USD por mes a principios de 2026, según Ripio). Existe también ARST, en Stellar.
+
+**Cómo encaja sin trabajo extra.** Si wARS u otra stablecoin en pesos llega a Solana con liquidez suficiente, el comprador podría pagar con ella a través del swap de "Pagar con otros tokens": la bóveda sigue en USDC y el contrato no cambia. El usuario consigue los wARS en Ripio, que es quien está registrado.
+
+**Por qué no como moneda de la bóveda.** Requiere migrar Config a varios tokens, y el vendedor cobraría en una moneda que se devalúa durante los días de la orden.
+
+**Cuándo.** Cuando esté en Solana con liquidez. Revisar cada tanto.
 
 ## Preguntas abiertas
 

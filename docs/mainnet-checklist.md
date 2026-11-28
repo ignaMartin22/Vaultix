@@ -2,6 +2,8 @@
 
 Pasos para llevar Vaultix de devnet a la red real. El orden importa: primero el contrato, después la infraestructura y al final la apertura.
 
+Se hace **al final de todo**: después de implementar y probar en devnet la categoría CS2 ([`specs/06-cs2.md`](../specs/06-cs2.md)) y el plazo desde la entrega ([`specs/07-entrega.md`](../specs/07-entrega.md)), con sus pruebas X-05 y X-06 cerradas.
+
 Plan sugerido: una **beta con tope bajo** (50–100 USDC por orden), con pocos vendedores conocidos.
 
 ## 1. Contrato: cambios antes de desplegar
@@ -18,6 +20,7 @@ Plan sugerido: una **beta con tope bajo** (50–100 USDC por orden), con pocos v
 - [ ] **Admin** (`update_config`): una wallet propia, guardada offline.
 - [ ] **Árbitro**: la Phantom del equipo, que no sea la del admin.
 - [ ] **Fee payer nuevo** solo para mainnet, con un saldo acotado y una alerta de saldo bajo. El secreto va solo en Vercel (sensible), nunca en el repo.
+- [ ] **Oráculo de entrega** (07): una llave nueva solo para mainnet, distinta del fee payer y del árbitro. Evaluar un servicio de firma en lugar de una variable de entorno.
 - [ ] Anotar las pubkeys (no los secretos) en `specs/01-arquitectura.md`.
 
 ## 3. Despliegue del programa
