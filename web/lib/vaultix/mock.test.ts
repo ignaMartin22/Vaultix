@@ -453,6 +453,108 @@ describe("close_order", () => {
   });
 });
 
+describe("per-order deadlines", () => {
+  const build = (deadlines: object = {}) =>
+    mock.buildCreateOrderTx({ seller: seller.publicKey, orderId, amount: AMOUNT, listingHash: HASH, ...deadlines });
+
+  it("stores the values passed to create_order, delivered_at starts at 0", async () => {
+    await apply(await build({ shipDeadlineSecs: 172_800n, claimWindowSecs: 864_000n, deliveryWindowSecs: 691_200n }), seller);
+    expect((await mock.getOrder(order))!).toMatchObject({
+      shipDeadlineSecs: 172_800n,
+      claimWindowSecs: 864_000n,
+      deliveryWindowSecs: 691_200n,
+      deliveredAt: 0n,
+    });
+  });
+
+  it("defaults each absent deadline (undefined or null) to the Config value", async () => {
+    await apply(await build({ claimWindowSecs: null }), seller);
+    expect((await mock.getOrder(order))!).toMatchObject({
+      shipDeadlineSecs: DEFAULT_PROTOCOL.shipDeadlineSecs,
+      claimWindowSecs: DEFAULT_PROTOCOL.claimWindowSecs,
+      deliveryWindowSecs: DEFAULT_PROTOCOL.deliveryWindowSecs,
+      deliveredAt: 0n,
+    });
+  });
+
+  it("applies the bounds of 07 §3.4 (InvalidDeadline) and accepts the edges", async () => {
+    await expectCode(() => build({ shipDeadlineSecs: 86_399n }), "InvalidDeadline");
+    await expectCode(() => build({ shipDeadlineSecs: DEFAULT_PROTOCOL.shipDeadlineSecs + 1n }), "InvalidDeadline");
+    await expectCode(() => build({ claimWindowSecs: DEFAULT_PROTOCOL.claimWindowSecs - 1n }), "InvalidDeadline");
+    await expectCode(() => build({ claimWindowSecs: 2_592_001n }), "InvalidDeadline");
+    await expectCode(() => build({ deliveryWindowSecs: DEFAULT_PROTOCOL.deliveryWindowSecs - 1n }), "InvalidDeadline");
+    await expectCode(() => build({ deliveryWindowSecs: 2_592_001n }), "InvalidDeadline");
+    await expect(
+      build({ shipDeadlineSecs: 86_400n, claimWindowSecs: 2_592_000n, deliveryWindowSecs: 2_592_000n }),
+    ).resolves.toBeTruthy();
+  });
+});
+
+describe("mockMarkDelivered", () => {
+  const markError = (o: PublicKey): unknown => {
+    try {
+      mock.mockMarkDelivered(o);
+      return null;
+    } catch (e) {
+      return e;
+    }
+  };
+
+  beforeEach(async () => {
+    await create();
+    await pay();
+    await ship(); // shipped_at = T0
+  });
+
+  it("sets delivered_at, keeps Shipped and emits OrderDelivered", async () => {
+    mock.advanceClock(86_400n);
+    mock.mockMarkDelivered(order);
+    const account = (await mock.getOrder(order))!;
+    expect(account).toMatchObject({ status: "Shipped", deliveredAt: T0 + 86_400n });
+    expect(mock.events.at(-1)).toMatchObject({ name: "OrderDelivered", deliveredAt: T0 + 86_400n });
+  });
+
+  it("moves the release deadline to delivered_at + delivery_window_secs", async () => {
+    mock.advanceClock(86_400n);
+    mock.mockMarkDelivered(order);
+    // Deadline is now day 4 (T0 + 1d + 3d), not the day-7 fallback.
+    mock.advanceClock(DEFAULT_PROTOCOL.deliveryWindowSecs);
+    await expectCode(release, "DeadlineNotReached");
+    mock.advanceClock(1n);
+    await release();
+    expect(await status()).toBe("Released");
+  });
+
+  it("moves the dispute window with the same deadline", async () => {
+    mock.advanceClock(86_400n);
+    mock.mockMarkDelivered(order);
+    // Past the new deadline (day 4) but before the fallback (day 7).
+    mock.advanceClock(DEFAULT_PROTOCOL.deliveryWindowSecs + 1n);
+    await expectCode(dispute, "ClaimWindowClosed");
+  });
+
+  it("fails when the order is not Shipped", async () => {
+    const paidId = 99n;
+    const paid = orderPda(seller.publicKey, paidId, mock.programId);
+    await apply(
+      await mock.buildCreateOrderTx({ seller: seller.publicKey, orderId: paidId, amount: AMOUNT, listingHash: HASH }),
+      seller,
+    );
+    await apply(await mock.buildPayTx({ order: paid, buyer: buyer.publicKey }), buyer);
+    expect(markError(paid)).toMatchObject({ code: "InvalidStatus" });
+  });
+
+  it("marks a delivery only once", () => {
+    mock.mockMarkDelivered(order);
+    expect(markError(order)).toMatchObject({ code: "InvalidStatus" });
+  });
+
+  it("fails once the fallback has passed", () => {
+    mock.advanceClock(DEFAULT_PROTOCOL.claimWindowSecs + 1n);
+    expect(markError(order)).toMatchObject({ code: "ClaimWindowClosed" });
+  });
+});
+
 it("balances are keyed by ATA", async () => {
   const config = (await mock.getConfig())!;
   expect(mock.tokenBalance(associatedTokenAddress(buyer.publicKey, config.allowedMint))).toBe(1_000_000_000n);

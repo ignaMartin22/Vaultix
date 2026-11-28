@@ -20,6 +20,8 @@ import type { PublicKey, Transaction } from "@solana/web3.js";
 export const MAX_FEE_BPS = 500;
 export const MAX_DISPUTE_DEPOSIT_BPS = 2_000;
 export const BPS_DENOMINATOR = 10_000n;
+export const MIN_SHIP_DEADLINE_SECS = 86_400n;
+export const MAX_CLAIM_WINDOW_SECS = 2_592_000n;
 export const CONFIG_SEED = "config";
 export const ORDER_SEED = "order";
 export const U64_MAX = (1n << 64n) - 1n;
@@ -31,6 +33,7 @@ export const DEFAULT_PROTOCOL = {
   disputeDepositBps: 500,
   shipDeadlineSecs: 432_000n,
   claimWindowSecs: 604_800n,
+  deliveryWindowSecs: 259_200n,
   maxOrderAmount: 500_000_000n,
 } as const;
 
@@ -68,6 +71,10 @@ export interface ConfigAccount {
   disputeDepositBps: number;
   shipDeadlineSecs: bigint;
   claimWindowSecs: bigint;
+  /** Key allowed to sign `mark_delivered` (07 §4.3). */
+  deliveryOracle: PublicKey;
+  /** Default claim window counted from the reported delivery (07 §3.5). */
+  deliveryWindowSecs: bigint;
   maxOrderAmount: bigint;
   bump: number;
 }
@@ -85,6 +92,8 @@ export interface OrderAccount {
   disputeDepositBps: number;
   shipDeadlineSecs: bigint;
   claimWindowSecs: bigint;
+  /** Claim window counted from the reported delivery (07 §3.1). */
+  deliveryWindowSecs: bigint;
   listingHash: Uint8Array;
   trackingHash: Uint8Array | null;
   /** 0 unless the order went through `open_dispute`. */
@@ -93,6 +102,8 @@ export interface OrderAccount {
   createdAt: bigint;
   paidAt: bigint;
   shippedAt: bigint;
+  /** Unix seconds; 0n = delivery not reported (07 §3.3). */
+  deliveredAt: bigint;
   rentPayer: PublicKey;
   bump: number;
 }
@@ -123,6 +134,10 @@ export interface CreateOrderArgs {
   orderId: bigint;
   amount: bigint;
   listingHash: Uint8Array;
+  /** undefined or null = the Config value. Bounds in 07 §3.4. */
+  shipDeadlineSecs?: bigint | null;
+  claimWindowSecs?: bigint | null;
+  deliveryWindowSecs?: bigint | null;
 }
 
 export interface MarkShippedArgs {
@@ -219,6 +234,11 @@ export interface OrderShippedEvent extends OrderEventBase {
   trackingHash: Uint8Array | null;
 }
 
+export interface OrderDeliveredEvent extends OrderEventBase {
+  name: "OrderDelivered";
+  deliveredAt: bigint;
+}
+
 export interface OrderReleasedEvent extends OrderEventBase {
   name: "OrderReleased";
   sellerAmount: bigint;
@@ -263,6 +283,7 @@ export type OrderEvent =
   | OrderCreatedEvent
   | OrderPaidEvent
   | OrderShippedEvent
+  | OrderDeliveredEvent
   | OrderReleasedEvent
   | OrderRefundedEvent
   | DisputeOpenedEvent

@@ -28,6 +28,9 @@ const config: ConfigAccount = {
   treasury: Keypair.generate().publicKey,
   allowedMint: mint,
   ...DEFAULT_PROTOCOL,
+  // The current on-chain layout has no delivery fields: decode fills defaults.
+  deliveryOracle: PublicKey.default,
+  deliveryWindowSecs: 0n,
   bump: 255,
 };
 
@@ -43,12 +46,14 @@ function orderAccount(patch: Partial<OrderAccount> = {}): OrderAccount {
     disputeDepositBps: 500,
     shipDeadlineSecs: 432_000n,
     claimWindowSecs: 864_000n,
+    deliveryWindowSecs: 0n,
     listingHash: new Uint8Array(32).fill(1),
     trackingHash: null,
     disputeDeposit: 0n,
     createdAt: 1n,
     paidAt: 2n,
     shippedAt: 3n,
+    deliveredAt: 0n,
     rentPayer,
     bump: 254,
     ...patch,

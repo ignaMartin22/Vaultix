@@ -2,8 +2,8 @@
  * Order deadlines, with the same boundaries as the program:
  * - `Paid`: the seller ships until `paid_at + ship_deadline_secs`; after it
  *   (`now > deadline`) anyone can `refund_unshipped`.
- * - `Shipped`: the buyer can dispute while `now <= shipped_at + claim_window_secs`;
- *   after it anyone can `release`.
+ * - `Shipped`: the buyer can dispute while `now <= claim_deadline(order)`
+ *   (07 §3.2); after it anyone can `release`.
  * Times are unix seconds as `bigint`.
  */
 import type { OrderAccount } from "./vaultix/contract";
@@ -21,8 +21,33 @@ export interface Deadline {
 
 type DeadlineFields = Pick<
   OrderAccount,
-  "status" | "paidAt" | "shippedAt" | "shipDeadlineSecs" | "claimWindowSecs"
+  | "status"
+  | "paidAt"
+  | "shippedAt"
+  | "shipDeadlineSecs"
+  | "claimWindowSecs"
+  | "deliveredAt"
+  | "deliveryWindowSecs"
 >;
+
+/** `shipped_at + claim_window_secs`: the backup deadline (07 §3.2). */
+export function claimFallback(
+  order: Pick<OrderAccount, "shippedAt" | "claimWindowSecs">,
+): bigint {
+  return order.shippedAt + order.claimWindowSecs;
+}
+
+/** `delivered_at > 0 ? delivered_at + delivery_window_secs : fallback` (07 §3.2). */
+export function claimDeadline(
+  order: Pick<
+    OrderAccount,
+    "shippedAt" | "claimWindowSecs" | "deliveredAt" | "deliveryWindowSecs"
+  >,
+): bigint {
+  return order.deliveredAt > 0n
+    ? order.deliveredAt + order.deliveryWindowSecs
+    : claimFallback(order);
+}
 
 /** The deadline running for the order's current status, if any. */
 export function activeDeadline(order: DeadlineFields): Deadline | null {
@@ -30,7 +55,7 @@ export function activeDeadline(order: DeadlineFields): Deadline | null {
     case "Paid":
       return { kind: "ship", at: order.paidAt + order.shipDeadlineSecs };
     case "Shipped":
-      return { kind: "claim", at: order.shippedAt + order.claimWindowSecs };
+      return { kind: "claim", at: claimDeadline(order) };
     default:
       return null;
   }
