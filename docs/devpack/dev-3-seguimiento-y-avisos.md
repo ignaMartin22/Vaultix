@@ -19,6 +19,36 @@ Usás `readInventory` y `matchItem` de Dev 2 (B-14), `markDelivered` de Dev 1 (B
 - Un snapshot `error` (Steam caído, 429) **no cuenta como evidencia**: se reintenta (06 §5.5).
 - Los mails no prometen nada que el contrato no haga. Revisá `FORBIDDEN_WORDS` en `mail-templates.ts`.
 
+## Pendientes (28/11/2026)
+
+### Qué cambió en `main` desde que empezaste
+
+- **B-21 está mergeado (#14).** `markDelivered` en `web/lib/server/delivery-oracle.ts` ya es la implementación real, no el stub. Puede devolver:
+  - `{ status: "marked", signature }`
+  - `{ status: "already" }`
+  - `{ status: "skipped", reason: "not_shipped" | "past_fallback" | "mock" | "not_configured" }`
+
+  `not_configured` es nuevo. Lo devuelve cuando falta `DELIVERY_ORACLE_SECRET` o cuando la Config on-chain no tiene oráculo. Nunca tira error por eso.
+- **`CLOCK_MARGIN_SECS` se mudó a `web/lib/deadlines.ts`.** `crank.ts` la sigue reexportando, pero importala desde `deadlines.ts`. Así el crank puede llamar al oráculo sin que los archivos se importen en círculo.
+- **Devnet no se migra para el hackatón.** El programa desplegado es el viejo: no tiene `mark_delivered` y la Config no tiene oráculo. En devnet, `markDelivered` siempre devuelve `skipped / not_configured`. Todo lo tuyo tiene que funcionar igual en ese estado, sin fallar y sin gastar cuotas.
+
+### B-22 · PR #15: para mergear
+
+1. **Rebase sobre `main` (bloqueante).** Agregá `"not_configured"` al union `reason` de `CarrierOrderOutcome`. Sin eso, `reason: marked.reason` no compila con B-21. Sumá un test.
+2. **No consultar 17TRACK si el oráculo no puede firmar.** Al principio de `runCarrierTracking`, si falta `DELIVERY_ORACLE_SECRET` o si `readConfig()` da `deliveryOracle` igual a `PublicKey.default`, devolvé `{ skipped: true, reason: "oracle_not_configured" }` sin llamar a 17TRACK. Cada número nuevo registrado consume 1 de los 100 gratis del mes.
+3. **Timeout en las llamadas a 17TRACK.** En `post()` de `track17.ts`, `fetch` con `signal: AbortSignal.timeout(10_000)`, y un test de timeout que termine como `error` de esa orden. Si 17TRACK se cuelga, el cron entero llega al límite de 300 s de Vercel y no corren los releases ni los refunds.
+4. **Menor:** preferí `time_utc` sobre `time_iso`, porque `time_iso` sin zona se toma como UTC. Dejá un comentario.
+
+Verificación: `pnpm typecheck` y `pnpm test` en verde **después del rebase**. El CI actual del PR está en verde porque corre contra un `main` viejo.
+
+### B-17, B-19 y B-18: qué los bloquea
+
+| Tarea | Bloqueada por | Podés avanzar con |
+| --- | --- | --- |
+| B-17 · Seguimiento de entrega CS2 | B-16 (Dev 2) y el acceso a inventarios de Steam (B-14). Steam le devuelve 429 a Vercel; Dev 2 está probando la Steam Web API con key en el #9 | `createCs2Tracker` con deps inyectadas y fixtures; `markDelivered` real devolviendo `not_configured` |
+| B-19 · Aviso "Tu oferta está lista" | B-16 (Dev 2) | Los templates de mail en `mail-templates.ts` y sus tests. Resend solo entrega al inbox del dueño: para la demo vale el aviso en la página de la orden (W-14) |
+| B-18 · Evidencia en el panel del árbitro | B-17 | Nada hasta que haya snapshots |
+
 ---
 
 ## B-22 · Seguimiento de correos (investigación + adaptadores)
