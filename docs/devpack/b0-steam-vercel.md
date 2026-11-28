@@ -18,6 +18,17 @@ Las respuestas del preview no permitieron inspeccionar `descriptions` para busca
 
 **B-14 queda en pausa** hasta que Dev 1 decida cómo acceder al inventario, según la sección 8.3 de la spec. [Spec CS2](../../specs/06-cs2.md#8-preguntas-abiertas)
 
+## Prueba local con la Steam Web API
+
+Se compararon ambos métodos con el mismo inventario público. Los dos devolvieron JSON y ninguna de las respuestas incluyó `Retry-After`.
+
+| Fuente | HTTP | Latencia | Campos observados |
+| --- | --- | --- | --- |
+| Steam Web API (`IEconService/GetInventoryItemsWithDescriptions`) | 200 | 566 ms | El resumen no detectó campos de inventario. |
+| Steam Community (`/inventory`) | 200 | 1016 ms | `assets`, `descriptions`, `market_hash_name`, `tradable`, `success`, `float_value` y etiqueta de sticker. |
+
+El resultado de la Web API todavía no valida la lectura del inventario. Falta identificar la estructura de esa respuesta antes de probar diez consultas desde Vercel. La observación de `float_value` corresponde solo a la respuesta local de Community y no verifica disponibilidad por ítem. [Plan de Dev 1](https://github.com/ignaMartin22/Vaultix/pull/9#issuecomment-7242087699)
+
 ## Reproducción
 
 1. Abrir el [deployment de prueba](https://vercel.com/igm22/vaultixpay/c8Vxx4c4KRA9XinhFEuSqZVHcLXs) con acceso al preview.
