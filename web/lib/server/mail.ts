@@ -123,7 +123,7 @@ export async function sendWithResend(apiKey: string, from: string, mail: Outgoin
   if (!res.ok) throw new Error(`Resend HTTP ${res.status}: ${await res.text()}`);
 }
 
-function siteUrl(): string {
+export function siteUrl(): string {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (explicit) return explicit.replace(/\/$/, "");
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
