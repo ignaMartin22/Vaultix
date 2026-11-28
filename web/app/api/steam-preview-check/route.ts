@@ -1,6 +1,5 @@
 // Temporary B0 probe. This branch only exists to produce a Vercel preview.
-export const runtime = "nodejs";
-export const maxDuration = 60;
+import { connection } from "next/server";
 
 const inventory = "https://steamcommunity.com/inventory/76561198074762801/730/2?l=english&count=2000";
 
@@ -30,6 +29,7 @@ function readDescriptionFields(value: unknown) {
 }
 
 export async function GET() {
+  await connection();
   if (
     process.env.VERCEL_ENV !== "preview" ||
     (process.env.NEXT_PUBLIC_SOLANA_CLUSTER ?? "devnet") !== "devnet"
