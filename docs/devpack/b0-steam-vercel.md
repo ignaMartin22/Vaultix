@@ -1,25 +1,26 @@
 # B0 · Inventario público de Steam desde Vercel
 
-Fecha: 28 de noviembre de 2026 (Argentina). Proyecto `vaultixpay`, preview de devnet.
+Fecha: 28 de noviembre de 2026 (Argentina). Proyecto `vaultixpay`, preview de devnet, región `iad1`.
 
 ## Resultado
 
-El segundo deployment compiló correctamente. La solicitud a la ruta de diagnóstico respondió HTTP 302 y redirigió a `vercel.com/sso-api` antes de ejecutar la función. Esto dejó sin medir las solicitudes a Steam desde Vercel. B-14 queda pendiente de esa medición.
+Igna abrió la ruta de diagnóstico con una sesión autenticada en Vercel. Steam devolvió HTTP 429 en las cinco solicitudes, desde la primera. Ninguna respuesta incluyó `Retry-After`. [Resultado de Igna](https://github.com/ignaMartin22/Vaultix/pull/9#issuecomment-7241562814)
 
 | Solicitud a Steam desde el preview | HTTP | Latencia |
 | --- | --- | --- |
-| 1 | Pendiente | Pendiente |
-| 2 | Pendiente | Pendiente |
-| 3 | Pendiente | Pendiente |
-| 4 | Pendiente | Pendiente |
-| 5 | Pendiente | Pendiente |
+| 1 | 429 | 154 ms |
+| 2 | 429 | 91 ms |
+| 3 | 429 | 117 ms |
+| 4 | 429 | 88 ms |
+| 5 | 429 | 102 ms |
 
-Quedan pendientes la observación de un posible HTTP 429 y la revisión de float y pattern en `descriptions`. Una consulta desde el equipo local confirmó HTTP 200, `success: 1` y 286 descripciones para el inventario de muestra. La prueba con respuestas simuladas confirmó las cinco lecturas, la medición de latencia, la detección de 429 y la detección de campos de descripción.
+Las respuestas del preview no permitieron inspeccionar `descriptions` para buscar float o pattern. Una consulta desde el equipo local devolvió HTTP 200, `success: 1` y 286 descripciones para el mismo inventario. La diferencia sugiere una restricción en la salida a Steam desde ese preview, aunque la prueba no determina su causa ni su alcance.
+
+**B-14 queda en pausa** hasta que Dev 1 decida cómo acceder al inventario, según la sección 8.3 de la spec. [Spec CS2](../../specs/06-cs2.md#8-preguntas-abiertas)
 
 ## Reproducción
 
-1. Abrir el [deployment de prueba](https://vercel.com/igm22/vaultixpay/c8Vxx4c4KRA9XinhFEuSqZVHcLXs) con una cuenta habilitada para el proyecto o con un enlace autorizado de preview.
-2. Abrir `/api/steam-preview-check` una vez en ese deployment. La ruta ejecuta secuencialmente las cinco consultas sin caché y devuelve los estados, las latencias, `Retry-After` si existe y los campos observados, sin devolver los ítems.
-3. Registrar el JSON de resultados en el PR y confirmar si B-14 puede avanzar.
+1. Abrir el [deployment de prueba](https://vercel.com/igm22/vaultixpay/c8Vxx4c4KRA9XinhFEuSqZVHcLXs) con acceso al preview.
+2. Abrir `/api/steam-preview-check` una vez en ese deployment. La ruta hace cinco consultas secuenciales sin caché y devuelve estados, latencias, `Retry-After` y los nombres de los campos de diagnóstico observados.
 
-La ruta vive en la [rama temporal](https://github.com/ignaMartin22/Vaultix/tree/codex/b0-steam-preview). Este informe parte de `main` y el diff del PR contiene solo este documento.
+La ruta vive en la [rama temporal](https://github.com/ignaMartin22/Vaultix/tree/codex/b0-steam-preview). El PR incorpora únicamente este informe.
