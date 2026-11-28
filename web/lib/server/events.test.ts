@@ -101,6 +101,15 @@ describe("rowsFromWebhook", () => {
     expect(rows[2].payload).toMatchObject({ buyer_share_bps: 3333, deposit_to_buyer: false, fee: "1000050" });
   });
 
+  it("decodes OrderDelivered into an order_events row", () => {
+    const data = eventData("OrderDelivered", [pk(order), i64(710n), i64(711n)]);
+    const rows = rowsFromWebhook([rawTx("sig3", logs(data))]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].event_type).toBe("OrderDelivered");
+    expect(rows[0].order_pda).toBe(order.toBase58());
+    expect(rows[0].payload).toMatchObject({ delivered_at: "710", timestamp: "711" });
+  });
+
   it("skips failed transactions and transactions without our events", () => {
     expect(rowsFromWebhook([rawTx("bad", logs(paid), { InstructionError: [0, { Custom: 6000 }] })])).toEqual([]);
     expect(rowsFromWebhook([rawTx("none", ["Program 11111111111111111111111111111111 invoke [1]"])])).toEqual([]);

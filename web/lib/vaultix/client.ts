@@ -145,8 +145,18 @@ export class AnchorVaultixClient implements VaultixClient {
       mint,
       tokenProgram,
     );
+    // Per-order deadlines (07 §3.4): None resolves to the Config value and
+    // the program checks the bounds; the client does not duplicate them.
+    const deadline = (v: bigint | null | undefined) => (v == null ? null : new BN(v.toString()));
     const ix = await this.program.methods
-      .createOrder(new BN(p.orderId.toString()), new BN(p.amount.toString()), [...p.listingHash])
+      .createOrder(
+        new BN(p.orderId.toString()),
+        new BN(p.amount.toString()),
+        [...p.listingHash],
+        deadline(p.shipDeadlineSecs),
+        deadline(p.claimWindowSecs),
+        deadline(p.deliveryWindowSecs),
+      )
       .accountsStrict({
         seller: p.seller,
         payer: this.feePayer,

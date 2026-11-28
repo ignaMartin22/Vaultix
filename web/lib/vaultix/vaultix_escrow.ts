@@ -426,6 +426,24 @@ export type VaultixEscrow = {
               32
             ]
           }
+        },
+        {
+          "name": "shipDeadlineSecs",
+          "type": {
+            "option": "i64"
+          }
+        },
+        {
+          "name": "claimWindowSecs",
+          "type": {
+            "option": "i64"
+          }
+        },
+        {
+          "name": "deliveryWindowSecs",
+          "type": {
+            "option": "i64"
+          }
         }
       ]
     },
@@ -489,6 +507,72 @@ export type VaultixEscrow = {
       ]
     },
     {
+      "name": "markDelivered",
+      "discriminator": [
+        240,
+        118,
+        188,
+        142,
+        64,
+        85,
+        107,
+        18
+      ],
+      "accounts": [
+        {
+          "name": "oracle",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "order",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  114,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "order.seller",
+                "account": "order"
+              },
+              {
+                "kind": "account",
+                "path": "order.orderId",
+                "account": "order"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "markShipped",
       "discriminator": [
         239,
@@ -548,6 +632,66 @@ export type VaultixEscrow = {
               ]
             }
           }
+        }
+      ]
+    },
+    {
+      "name": "migrateConfig",
+      "discriminator": [
+        92,
+        131,
+        58,
+        105,
+        210,
+        154,
+        224,
+        193
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "docs": [
+            "Pays any additional rent the realloc needs."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "docs": [
+            "pre-v2 layout, so it is decoded field-by-field below instead of via",
+            "`Account<Config>` deserialization."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "deliveryOracle",
+          "type": "pubkey"
+        },
+        {
+          "name": "deliveryWindowSecs",
+          "type": "i64"
         }
       ]
     },
@@ -1321,6 +1465,19 @@ export type VaultixEscrow = {
       ]
     },
     {
+      "name": "orderDelivered",
+      "discriminator": [
+        235,
+        100,
+        90,
+        112,
+        48,
+        114,
+        170,
+        75
+      ]
+    },
+    {
       "name": "orderPaid",
       "discriminator": [
         228,
@@ -1458,6 +1615,11 @@ export type VaultixEscrow = {
       "code": 6016,
       "name": "mathOverflow",
       "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6017,
+      "name": "notDeliveryOracle",
+      "msg": "Signer is not the configured delivery oracle"
     }
   ],
   "types": [
@@ -1508,6 +1670,20 @@ export type VaultixEscrow = {
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "deliveryOracle",
+            "docs": [
+              "Backend key allowed to call `mark_delivered`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "deliveryWindowSecs",
+            "docs": [
+              "Claim window counted from a reported delivery."
+            ],
+            "type": "i64"
           }
         ]
       }
@@ -1525,6 +1701,10 @@ export type VaultixEscrow = {
             "type": "pubkey"
           },
           {
+            "name": "deliveryOracle",
+            "type": "pubkey"
+          },
+          {
             "name": "feeBps",
             "type": "u16"
           },
@@ -1538,6 +1718,10 @@ export type VaultixEscrow = {
           },
           {
             "name": "claimWindowSecs",
+            "type": "i64"
+          },
+          {
+            "name": "deliveryWindowSecs",
             "type": "i64"
           },
           {
@@ -1674,6 +1858,13 @@ export type VaultixEscrow = {
             "type": "i64"
           },
           {
+            "name": "deliveryWindowSecs",
+            "docs": [
+              "Claim window counted from a reported delivery (07 §3.1)."
+            ],
+            "type": "i64"
+          },
+          {
             "name": "listingHash",
             "type": {
               "array": [
@@ -1707,6 +1898,13 @@ export type VaultixEscrow = {
           },
           {
             "name": "shippedAt",
+            "type": "i64"
+          },
+          {
+            "name": "deliveredAt",
+            "docs": [
+              "Unix seconds set by `mark_delivered`; 0 = delivery not reported (07 §3.1)."
+            ],
             "type": "i64"
           },
           {
@@ -1769,6 +1967,26 @@ export type VaultixEscrow = {
                 32
               ]
             }
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "orderDelivered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "order",
+            "type": "pubkey"
+          },
+          {
+            "name": "deliveredAt",
+            "type": "i64"
           },
           {
             "name": "timestamp",

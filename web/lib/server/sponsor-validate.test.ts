@@ -33,7 +33,7 @@ const ctx: SponsorContext = {
 };
 
 /** A vaultix instruction with the IDL's accounts, overriding some by name. */
-function vaultixIx(name: string, accounts: Record<string, PublicKey> = {}): TransactionInstruction {
+function vaultixIx(name: string, accounts: Record<string, PublicKey> = {}, args: Buffer = Buffer.alloc(0)): TransactionInstruction {
   const def = idl.instructions.find((ix) => ix.name === name);
   if (!def) throw new Error(`no ${name} in IDL`);
   return new TransactionInstruction({
@@ -43,8 +43,32 @@ function vaultixIx(name: string, accounts: Record<string, PublicKey> = {}): Tran
       isSigner: "signer" in a && a.signer === true,
       isWritable: "writable" in a && a.writable === true,
     })),
-    data: Buffer.from(def.discriminator),
+    data: Buffer.concat([Buffer.from(def.discriminator), args]),
   });
+}
+
+/** Borsh args for `create_order`: order_id, amount, listing_hash, 3× Option<i64>. */
+function createOrderArgs(deadlines: { ship?: bigint; claim?: bigint; delivery?: bigint } = {}): Buffer {
+  const u64 = (n: bigint) => {
+    const b = Buffer.alloc(8);
+    b.writeBigUInt64LE(n);
+    return b;
+  };
+  const opt = (n: bigint | undefined) => {
+    if (n === undefined) return Buffer.from([0]);
+    const b = Buffer.alloc(9);
+    b[0] = 1;
+    b.writeBigInt64LE(n, 1);
+    return b;
+  };
+  return Buffer.concat([
+    u64(42n),
+    u64(45_000_000n),
+    Buffer.alloc(32, 1),
+    opt(deadlines.ship),
+    opt(deadlines.claim),
+    opt(deadlines.delivery),
+  ]);
 }
 
 function ataCreateIdempotent(owner: PublicKey, mint: PublicKey = usdcMint, payer = feePayer.publicKey) {
@@ -182,6 +206,21 @@ describe("validateSponsoredTx: rule 3 (allowlist)", () => {
       const t = tx([vaultixIx(name, { [signerName]: seller.publicKey })]);
       expectRejected(() => validateSponsoredTx(t, ctx), /instrucción no permitida/);
     }
+  });
+
+  it("accepts create_order with and without the optional deadline args", () => {
+    const accounts = { seller: seller.publicKey, payer: feePayer.publicKey };
+    expect(validateSponsoredTx(tx([vaultixIx("create_order", accounts, createOrderArgs())]), ctx)).toEqual(["create_order"]);
+    const all = createOrderArgs({ ship: 172_800n, claim: 864_000n, delivery: 691_200n });
+    expect(validateSponsoredTx(tx([vaultixIx("create_order", accounts, all)]), ctx)).toEqual(["create_order"]);
+  });
+
+  it("does not sponsor mark_delivered or migrate_config for users", () => {
+    // mark_delivered is signed by the backend oracle only; migrate_config by the admin.
+    const markDelivered = tx([vaultixIx("mark_delivered", { oracle: seller.publicKey })]);
+    expectRejected(() => validateSponsoredTx(markDelivered, ctx), /instrucción no permitida/);
+    const migrate = tx([vaultixIx("migrate_config", { admin: seller.publicKey })]);
+    expectRejected(() => validateSponsoredTx(migrate, ctx), /instrucción no permitida/);
   });
 
   it("rejects a known discriminator with extra accounts", () => {

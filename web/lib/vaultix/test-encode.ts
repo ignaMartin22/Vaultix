@@ -3,7 +3,12 @@
  * cluster returns. Mirrors state.rs field order.
  */
 import { ORDER_STATUSES, type ConfigAccount, type OrderAccount } from "./contract";
-import { CONFIG_DISCRIMINATOR, ORDER_DISCRIMINATOR } from "./decode";
+import {
+  CONFIG_ACCOUNT_SIZE,
+  CONFIG_DISCRIMINATOR,
+  ORDER_ACCOUNT_SIZE,
+  ORDER_DISCRIMINATOR,
+} from "./decode";
 
 class Writer {
   readonly parts: number[] = [];
@@ -30,10 +35,14 @@ export function encodeConfig(c: ConfigAccount): Uint8Array {
   w.int(c.claimWindowSecs, 8, true);
   w.int(c.maxOrderAmount, 8);
   w.int(c.bump, 1);
-  return Uint8Array.from(w.parts);
+  w.raw(c.deliveryOracle.toBytes());
+  w.int(c.deliveryWindowSecs, 8, true);
+  const padded = [...w.parts];
+  while (padded.length < CONFIG_ACCOUNT_SIZE) padded.push(0);
+  return Uint8Array.from(padded);
 }
 
-/** Padded like InitSpace: room for both options as Some, unused bytes zero. */
+/** Padded to the account size: room for both options as Some, unused bytes zero. */
 export function encodeOrder(o: OrderAccount): Uint8Array {
   const w = new Writer();
   w.raw(ORDER_DISCRIMINATOR);
@@ -50,6 +59,7 @@ export function encodeOrder(o: OrderAccount): Uint8Array {
   w.int(o.disputeDepositBps, 2);
   w.int(o.shipDeadlineSecs, 8, true);
   w.int(o.claimWindowSecs, 8, true);
+  w.int(o.deliveryWindowSecs, 8, true);
   w.raw(o.listingHash);
   if (o.trackingHash) {
     w.int(1, 1);
@@ -59,7 +69,10 @@ export function encodeOrder(o: OrderAccount): Uint8Array {
   w.int(o.createdAt, 8, true);
   w.int(o.paidAt, 8, true);
   w.int(o.shippedAt, 8, true);
+  w.int(o.deliveredAt, 8, true);
   w.raw(o.rentPayer.toBytes());
   w.int(o.bump, 1);
-  return Uint8Array.from([...w.parts, ...new Array(64).fill(0)]);
+  const padded = [...w.parts];
+  while (padded.length < ORDER_ACCOUNT_SIZE) padded.push(0);
+  return Uint8Array.from(padded);
 }
