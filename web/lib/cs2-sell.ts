@@ -68,15 +68,31 @@ export type InventoryView =
   | { kind: "unavailable"; reason: "rate_limited" | "unavailable" };
 
 const STEAM_ICON_BASE = "https://community.cloudflare.steamstatic.com/economy/image/";
+/** The only hosts a full icon URL may point at: Steam's image CDNs. */
+const STEAM_ICON_HOSTS: ReadonlySet<string> = new Set([
+  "community.cloudflare.steamstatic.com",
+  "steamcommunity-a.akamaihd.net",
+]);
+
+function isSteamIconUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return url.protocol === "https:" && STEAM_ICON_HOSTS.has(url.hostname);
+}
 
 /**
  * Steam's `icon_url` is a path under its image CDN; B-14 may hand it over as
- * that path or already as a full URL. Anything else gets the placeholder.
+ * that path or already as a full https URL on one of Steam's CDN hosts.
+ * Anything else gets the placeholder.
  */
 export function steamIconSrc(iconUrl: string | null | undefined): string | null {
   const value = iconUrl?.trim();
   if (!value) return null;
-  if (value.startsWith("https://")) return value;
+  if (isSteamIconUrl(value)) return value;
   if (/^[\w-]+$/.test(value)) return `${STEAM_ICON_BASE}${value}/360fx360f`;
   return null;
 }

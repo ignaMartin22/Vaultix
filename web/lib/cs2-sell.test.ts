@@ -129,11 +129,28 @@ describe("inventoryView", () => {
 });
 
 describe("steamIconSrc", () => {
-  it("builds Steam's CDN URL from the icon path, or keeps a full https URL", () => {
+  it("builds Steam's CDN URL from the icon path", () => {
     expect(steamIconSrc("-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpot7HxfDhjxszJemkV09-5lpKKqPrxN7LEmyVQ7MEpiLuSrYmnjQO3-UdsZGHyd4_Bd1RvNQ7T_FDrw-_ng5Pu75iY1zI97bhLsvQz")).toMatch(
       /^https:\/\/community\.cloudflare\.steamstatic\.com\/economy\/image\/-9a81.*\/360fx360f$/,
     );
-    expect(steamIconSrc("https://cdn.example/icon.png")).toBe("https://cdn.example/icon.png");
+  });
+
+  it("keeps a full https URL on one of Steam's CDN hosts", () => {
+    const cloudflare = "https://community.cloudflare.steamstatic.com/economy/image/abc/360fx360f";
+    const akamai = "https://steamcommunity-a.akamaihd.net/economy/image/abc/360fx360f";
+    expect(steamIconSrc(cloudflare)).toBe(cloudflare);
+    expect(steamIconSrc(akamai)).toBe(akamai);
+  });
+
+  it("rejects full URLs that are not https on a Steam CDN host", () => {
+    expect(steamIconSrc("https://cdn.example/icon.png")).toBeNull();
+    expect(steamIconSrc("http://community.cloudflare.steamstatic.com/economy/image/abc")).toBeNull();
+    expect(steamIconSrc("http://steamcommunity-a.akamaihd.net/economy/image/abc")).toBeNull();
+    expect(steamIconSrc("https://community.cloudflare.steamstatic.com.evil.com/economy/image/abc")).toBeNull();
+    expect(steamIconSrc("https://evil.com/?community.cloudflare.steamstatic.com")).toBeNull();
+    expect(steamIconSrc("https://evil.com/community.cloudflare.steamstatic.com/icon.png")).toBeNull();
+    expect(steamIconSrc("javascript:alert(1)")).toBeNull();
+    expect(steamIconSrc("javascript://community.cloudflare.steamstatic.com/%0aalert(1)")).toBeNull();
   });
 
   it("falls back to the placeholder for null, empty or odd values", () => {
