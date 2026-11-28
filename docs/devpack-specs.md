@@ -67,7 +67,7 @@ Lo que cada uno provee y quién lo usa. Las firmas exactas están en el document
 
 ## Reglas para todos
 
-- Mismas reglas que [`specs/04-tareas.md`](../specs/04-tareas.md): **una rama y un PR por tarea**, desde `docs/cs2-delivery-specs` mientras las specs no estén en `main`. El commit es el que dice la tarea. La verificación tiene que estar en verde antes de pedir revisión.
+- Mismas reglas que [`specs/04-tareas.md`](../specs/04-tareas.md): **una rama y un PR por tarea**, desde `main`. El commit es el que dice la tarea. La verificación tiene que estar en verde antes de pedir revisión.
 - **Builds del programa solo en CI** (`.github/workflows/program.yml`). La web: `cd web && pnpm lint && pnpm typecheck && pnpm test` (CI `web.yml`).
 - **Pantallas:** leer [`design.md`](../design.md) antes de tocar UI. Desktop y mobile, accesible por teclado.
 - **Steam, solo lectura:** nunca pedir la Steam Web API key ni la sesión del usuario. Solo SteamID por OpenID, trade URL e inventario público (06 §2).
