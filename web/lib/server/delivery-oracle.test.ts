@@ -258,6 +258,17 @@ describe("markDelivered: program errors on send", () => {
     expect(await mark(ORDER_PDA)).toEqual({ status: "skipped", reason: "past_fallback" });
   });
 
+  it("maps a failed confirmation with a decimal custom code", async () => {
+    const confirmError = new Error(
+      `Transaction failed: {"InstructionError":[0,{"Custom":${VAULTIX_ERROR_CODES.InvalidStatus}}]}`,
+    );
+    const signAndSend = vi.fn(async () => {
+      throw confirmError;
+    });
+    const mark = createDeliveryOracle(deps({ signAndSend }));
+    expect(await mark(ORDER_PDA)).toEqual({ status: "already" });
+  });
+
   it("rethrows any other send failure", async () => {
     const signAndSend = vi.fn(async () => {
       throw new Error("blockhash not found");

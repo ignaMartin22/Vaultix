@@ -12,7 +12,7 @@
  */
 import { PublicKey, type Connection, type Keypair, type Transaction } from "@solana/web3.js";
 
-import { claimFallback } from "../deadlines";
+import { claimFallback, CLOCK_MARGIN_SECS } from "../deadlines";
 import { AnchorVaultixClient } from "../vaultix/client";
 import {
   VAULTIX_ERROR_CODES,
@@ -23,7 +23,6 @@ import {
 } from "../vaultix/contract";
 import { USE_MOCK } from "../vaultix/mode";
 import { readConfig, readOrder } from "./chain";
-import { CLOCK_MARGIN_SECS } from "./crank";
 import { need, serverEnv } from "./env";
 import { parseSecretKey, solanaConnection } from "./fee-payer";
 
@@ -57,13 +56,15 @@ const KNOWN_SEND_ERRORS: [VaultixErrorName, MarkDeliveredResult][] = [
 
 function sendErrorResult(err: unknown): MarkDeliveredResult | null {
   // `SendTransactionError` carries the simulation logs in `.logs`; a plain
-  // rejection only has its message (e.g. "custom program error: 0x177e").
+  // rejection only has its message (e.g. "custom program error: 0x177e"); a
+  // failed confirmation carries the decimal code (`{"Custom":6001}`).
   const logs = (err as { logs?: string[] }).logs;
   const text = [err instanceof Error ? err.message : String(err), ...(Array.isArray(logs) ? logs : [])].join(
     "\n",
   );
   for (const [name, result] of KNOWN_SEND_ERRORS) {
-    if (text.includes(name) || text.includes(`0x${VAULTIX_ERROR_CODES[name].toString(16)}`)) {
+    const code = VAULTIX_ERROR_CODES[name];
+    if (text.includes(name) || text.includes(`0x${code.toString(16)}`) || text.includes(`"Custom":${code}`)) {
       return result;
     }
   }
