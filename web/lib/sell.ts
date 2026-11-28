@@ -1,5 +1,16 @@
 /** Pure helpers of `/sell` (03 §5.2), kept out of the components to test them. */
 import { AmountParseError, formatUsdc, parseAmount } from "./amounts";
+import type { ListingCategory } from "./cs2";
+
+/** `?category=` of `/sell` → the sale category, or null to ask for it first (06 W-11). */
+export function parseSaleCategory(value: string | null | undefined): ListingCategory | null {
+  return value === "physical" || value === "cs2" ? value : null;
+}
+
+/** `/sell` opened straight on a category's form, so a direct link skips the picker. */
+export function sellHref(category: ListingCategory): string {
+  return `/sell?category=${category}`;
+}
 
 const AMOUNT_ERRORS: Record<AmountParseError["reason"], string> = {
   empty: "Poné el precio.",

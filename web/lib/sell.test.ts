@@ -7,9 +7,32 @@ import { listingHash } from "./listing-hash";
 import { MockVaultixClient } from "./vaultix/mock";
 import { isOrderIdCollision } from "./tx/errors";
 import { orderPda } from "./vaultix/pdas";
-import { validatePrice, whatsappUrl } from "./sell";
+import { parseSaleCategory, sellHref, validatePrice, whatsappUrl } from "./sell";
 
 const MAX = 500_000_000n;
+
+describe("parseSaleCategory", () => {
+  it("reads the two categories", () => {
+    expect(parseSaleCategory("physical")).toBe("physical");
+    expect(parseSaleCategory("cs2")).toBe("cs2");
+  });
+
+  it("asks first when the category is missing or unknown", () => {
+    expect(parseSaleCategory(null)).toBeNull();
+    expect(parseSaleCategory(undefined)).toBeNull();
+    expect(parseSaleCategory("")).toBeNull();
+    expect(parseSaleCategory("CS2")).toBeNull();
+    expect(parseSaleCategory("dota")).toBeNull();
+  });
+
+  it("round-trips through sellHref", () => {
+    for (const category of ["physical", "cs2"] as const) {
+      const url = new URL(sellHref(category), "https://vaultix.app");
+      expect(url.pathname).toBe("/sell");
+      expect(parseSaleCategory(url.searchParams.get("category"))).toBe(category);
+    }
+  });
+});
 
 describe("validatePrice", () => {
   it("accepts prices up to the max", () => {

@@ -36,7 +36,7 @@ export function PageIntro({
   children,
   className = "",
 }: {
-  eyebrow?: string;
+  eyebrow?: ReactNode;
   title: ReactNode;
   children?: ReactNode;
   className?: string;
