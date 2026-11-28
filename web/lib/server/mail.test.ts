@@ -3,7 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { OrderEventRow } from "./events";
 import { createNotifier, type NotifierDeps, type OutgoingMail } from "./mail";
-import { FORBIDDEN_WORDS, mailsFor, type MailContext } from "./mail-templates";
+import {
+  CS2_OFFER_REMINDER_AFTER_SECS,
+  cs2OfferReminderMail,
+  FORBIDDEN_WORDS,
+  mailsFor,
+  shouldSendCs2OfferReminder,
+  STEAM_TRADE_OFFERS_URL,
+  type MailContext,
+} from "./mail-templates";
 
 const ctx: MailContext = { product: "Campera de cuero", orderUrl: "https://vaultix.app/p/PDA1" };
 
@@ -63,6 +71,117 @@ describe("mail templates (02 §4)", () => {
     expect(mailsFor(row("OrderCreated", {}), ctx)).toEqual([]);
     expect(mailsFor(row("OrderClosed", {}), ctx)).toEqual([]);
   });
+
+  it("sends the Steam offer mail (not physical dispatch) for CS2 OrderShipped with verification and deadlines", () => {
+    // 2026-11-14 17:30 UTC = sábado 14/11, 14:30 in Buenos Aires.
+    const acceptBy = BigInt(Date.UTC(2026, 10, 14, 17, 30) / 1000);
+    // 2026-11-19 17:30 UTC = jueves 19/11, 14:30 in Buenos Aires.
+    const claimBy = BigInt(Date.UTC(2026, 10, 19, 17, 30) / 1000);
+    const cs2Ctx: MailContext = {
+      product: "AK-47 | <Redline> (Field-Tested)",
+      orderUrl: "https://vaultix.app/p/PDA_CS2",
+      category: "cs2",
+      sellerSteamId64: "76561198000000001",
+      acceptBy,
+      claimBy,
+    };
+
+    const [m] = mailsFor(row("OrderShipped", { tracking_hash: null }), cs2Ctx);
+    expect(m?.to).toBe("buyer");
+    expect(m?.subject).toContain("El vendedor te mandó la oferta en Steam");
+    expect(m?.subject).toContain("aceptala");
+    expect(m?.subject).not.toContain("despachó");
+
+    expect(m?.text).toContain("Tu plata queda en bóveda hasta que confirmes que la recibiste o venza el plazo de reclamo (jueves 19/11, 14:30).");
+    expect(m?.text).not.toContain("durante toda la protección");
+    expect(m?.text).toContain(STEAM_TRADE_OFFERS_URL);
+    expect(m?.text).toContain("76561198000000001");
+    expect(m?.text).toContain("https://steamcommunity.com/profiles/76561198000000001");
+    expect(m?.text).toContain("Aceptá solo si viene de este perfil");
+    expect(m?.text).toContain("48 h");
+    expect(m?.text).toContain("sábado 14/11, 14:30");
+
+    // HTML escapes product safely and links directly to Steam trade offers.
+    expect(m?.html).toContain(`href="${STEAM_TRADE_OFFERS_URL}"`);
+
+    const lower = `${m?.subject}\n${m?.text}`.toLowerCase();
+    for (const word of FORBIDDEN_WORDS) {
+      expect(lower, `CS2 OrderShipped: "${word}"`).not.toMatch(new RegExp(`\\b${word}\\b`));
+    }
+  });
+
+  it("builds the 24 h CS2 offer reminder mail and evaluates the reminder rule", () => {
+    const acceptBy = BigInt(Date.UTC(2026, 10, 14, 17, 30) / 1000);
+    const reminder = cs2OfferReminderMail({
+      product: "AWP | Asiimov",
+      orderUrl: "https://vaultix.app/p/PDA_CS2",
+      category: "cs2",
+      sellerSteamId64: "76561198000000001",
+      acceptBy,
+    });
+
+    expect(reminder.to).toBe("buyer");
+    expect(reminder.subject).toContain("Recordatorio");
+    expect(reminder.text).toContain(STEAM_TRADE_OFFERS_URL);
+    expect(reminder.text).toContain("76561198000000001");
+    expect(reminder.text).toContain("Aceptá solo si viene de este perfil");
+    expect(reminder.text).toContain("48 h");
+    const lower = `${reminder.subject}\n${reminder.text}`.toLowerCase();
+    for (const word of FORBIDDEN_WORDS) {
+      expect(lower, `CS2 reminder: "${word}"`).not.toMatch(new RegExp(`\\b${word}\\b`));
+    }
+
+    const shippedAt = 1_700_000_000n;
+    const at24h = shippedAt + CS2_OFFER_REMINDER_AFTER_SECS;
+    // Before 24 h: false.
+    expect(
+      shouldSendCs2OfferReminder({
+        shippedAt,
+        now: at24h - 1n,
+        sellerStatus: "present",
+        buyerStatus: "absent",
+        alreadyReminded: false,
+      }),
+    ).toBe(false);
+    // At 24 h with item still in seller: true.
+    expect(
+      shouldSendCs2OfferReminder({
+        shippedAt,
+        now: at24h,
+        sellerStatus: "present",
+        buyerStatus: "absent",
+        alreadyReminded: false,
+      }),
+    ).toBe(true);
+    // Already accepted (absent in seller / present in buyer) or already reminded or Steam error: false.
+    expect(
+      shouldSendCs2OfferReminder({
+        shippedAt,
+        now: at24h,
+        sellerStatus: "absent",
+        buyerStatus: "present",
+        alreadyReminded: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldSendCs2OfferReminder({
+        shippedAt,
+        now: at24h,
+        sellerStatus: "present",
+        buyerStatus: "absent",
+        alreadyReminded: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldSendCs2OfferReminder({
+        shippedAt,
+        now: at24h,
+        sellerStatus: "present",
+        buyerStatus: "error",
+        alreadyReminded: false,
+      }),
+    ).toBe(false);
+  });
 });
 
 describe("notifier", () => {
@@ -105,6 +224,43 @@ describe("notifier", () => {
     });
     await notify([row("OrderPaid", { buyer: "BUYER", amount: "1000000" }, pda)]);
     expect(sent[0]?.subject).toBe("Te pagaron Campera. Despachá antes del jueves 12/11, 14:30.");
+  });
+
+  it("sends the CS2 Steam offer mail with seller SteamID, 48 h deadline, and on-chain claim deadline on OrderShipped", async () => {
+    // 2026-11-12 17:30 UTC + 48 h = sábado 14/11, 14:30; + 7 d = jueves 19/11, 14:30 in Buenos Aires.
+    const shippedAt = BigInt(Date.UTC(2026, 10, 12, 17, 30) / 1000);
+    const pda = Keypair.generate().publicKey.toBase58();
+    const { notify, sent } = setup({
+      listings: async () =>
+        new Map([
+          [
+            pda,
+            {
+              title: "AK-47 | Redline",
+              seller: "SELLER",
+              category: "cs2" as const,
+              sellerSteamId64: "76561198000000001",
+            },
+          ],
+        ]),
+      buyers: async () => new Map([[pda, "BUYER"]]),
+      readOrder: async () =>
+        ({
+          shippedAt,
+          claimWindowSecs: 604_800n, // 7 days (current devnet config)
+          deliveredAt: 0n,
+          deliveryWindowSecs: 259_200n,
+        }) as unknown as Awaited<ReturnType<NotifierDeps["readOrder"]>>,
+    });
+
+    await notify([row("OrderShipped", { tracking_hash: null }, pda)]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.to).toBe("compra@x.com");
+    expect(sent[0]?.subject).toBe("El vendedor te mandó la oferta en Steam por AK-47 | Redline: aceptala.");
+    expect(sent[0]?.text).toContain(STEAM_TRADE_OFFERS_URL);
+    expect(sent[0]?.text).toContain("76561198000000001");
+    expect(sent[0]?.text).toContain("sábado 14/11, 14:30");
+    expect(sent[0]?.text).toContain("jueves 19/11, 14:30");
   });
 
   it("skips people without email and keeps going when one send fails", async () => {
