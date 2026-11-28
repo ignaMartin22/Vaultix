@@ -6,11 +6,13 @@
  */
 import { PublicKey } from "@solana/web3.js";
 
+import { CS2_ACCEPT_WINDOW_SECS, type ListingCategory } from "../cs2";
+import { claimDeadline } from "../deadlines";
 import type { OrderAccount } from "../vaultix/contract";
 import { readOrder } from "./chain";
 import { serverEnv } from "./env";
 import type { OrderEventRow } from "./events";
-import { mailsFor, type Mail, type Recipient } from "./mail-templates";
+import { mailsFor, type Mail, type MailContext, type Recipient } from "./mail-templates";
 import { supabaseAdmin } from "./supabase";
 
 export interface OutgoingMail {
@@ -20,11 +22,18 @@ export interface OutgoingMail {
   html: string;
 }
 
+export interface NotifierListingInfo {
+  title: string;
+  seller: string;
+  category?: ListingCategory;
+  sellerSteamId64?: string | null;
+}
+
 export interface NotifierDeps {
   siteUrl: string;
   arbiterEmail: string | null;
-  /** order_pda → { title, seller } of its listing. */
-  listings(orderPdas: string[]): Promise<Map<string, { title: string; seller: string }>>;
+  /** order_pda → listing summary needed for recipients and CS2 context. */
+  listings(orderPdas: string[]): Promise<Map<string, NotifierListingInfo>>;
   /** order_pda → buyer pubkey, from stored OrderPaid events. */
   buyers(orderPdas: string[]): Promise<Map<string, string>>;
   /** pubkey → email. */
@@ -44,7 +53,11 @@ export function createNotifier(deps: NotifierDeps) {
 
     const planned: { mail: Mail; pda: string }[] = [];
     for (const row of rows) {
+      const listing = listings.get(row.order_pda);
+      const category = listing?.category;
       let shipBy: bigint | null = null;
+      let acceptBy: bigint | null = null;
+      let claimBy: bigint | null = null;
       if (row.event_type === "OrderPaid") {
         // Without the order we still send the mail, just without the date.
         try {
@@ -53,11 +66,26 @@ export function createNotifier(deps: NotifierDeps) {
         } catch {
           shipBy = null;
         }
+      } else if (row.event_type === "OrderShipped" && category === "cs2") {
+        try {
+          const order = await deps.readOrder(new PublicKey(row.order_pda));
+          if (order && order.shippedAt > 0n) {
+            acceptBy = order.shippedAt + CS2_ACCEPT_WINDOW_SECS;
+            claimBy = claimDeadline(order);
+          }
+        } catch {
+          acceptBy = null;
+          claimBy = null;
+        }
       }
-      const ctx = {
-        product: listings.get(row.order_pda)?.title ?? null,
+      const ctx: MailContext = {
+        product: listing?.title ?? null,
         orderUrl: `${deps.siteUrl}/p/${row.order_pda}`,
         shipBy,
+        category,
+        sellerSteamId64: listing?.sellerSteamId64 ?? null,
+        acceptBy,
+        claimBy,
       };
       for (const mail of mailsFor(row, ctx)) planned.push({ mail, pda: row.order_pda });
     }
@@ -119,9 +147,50 @@ export function defaultNotifier(): ReturnType<typeof createNotifier> | null {
     siteUrl: siteUrl(),
     arbiterEmail: env.arbiterEmail ?? null,
     async listings(pdas) {
-      const { data, error } = await db.from("listings").select("order_pda, title, seller_pubkey").in("order_pda", pdas);
+      const { data, error } = await db
+        .from("listings")
+        .select("order_pda, title, seller_pubkey, category, cs2_item")
+        .in("order_pda", pdas);
       if (error) fail("listings", error);
-      return new Map((data ?? []).flatMap((l) => (l.order_pda ? [[l.order_pda, { title: l.title, seller: l.seller_pubkey }]] : [])));
+      const rows = data ?? [];
+      const sellerKeys = [...new Set(rows.filter((l) => l.category === "cs2").map((l) => l.seller_pubkey))];
+      const sellerSteamIds = new Map<string, string>();
+      if (sellerKeys.length > 0) {
+        const { data: profiles, error: pErr } = await db
+          .from("profiles")
+          .select("wallet_pubkey, steam_id64")
+          .in("wallet_pubkey", sellerKeys);
+        if (pErr) fail("profiles", pErr);
+        for (const p of profiles ?? []) {
+          if (p.steam_id64) sellerSteamIds.set(p.wallet_pubkey, p.steam_id64);
+        }
+      }
+      return new Map(
+        rows.flatMap((l) => {
+          if (!l.order_pda) return [];
+          const category: ListingCategory = l.category === "cs2" ? "cs2" : "physical";
+          const cs2 = l.cs2_item && typeof l.cs2_item === "object" && !Array.isArray(l.cs2_item)
+            ? (l.cs2_item as Record<string, unknown>)
+            : null;
+          const itemSteamId =
+            typeof cs2?.sellerSteamId64 === "string"
+              ? cs2.sellerSteamId64
+              : typeof cs2?.seller_steam_id64 === "string"
+                ? cs2.seller_steam_id64
+                : null;
+          return [
+            [
+              l.order_pda,
+              {
+                title: l.title,
+                seller: l.seller_pubkey,
+                category,
+                sellerSteamId64: itemSteamId ?? sellerSteamIds.get(l.seller_pubkey) ?? null,
+              },
+            ],
+          ];
+        }),
+      );
     },
     async buyers(pdas) {
       const { data, error } = await db

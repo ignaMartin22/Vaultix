@@ -4,8 +4,12 @@
  * to whom. `mail.ts` resolves the addresses and sends them.
  */
 import { formatUsdc } from "../amounts";
+import type { ListingCategory, SnapshotStatus } from "../cs2";
 import { formatDeadline } from "../deadlines";
 import type { OrderEventRow } from "./events";
+
+export const STEAM_TRADE_OFFERS_URL = "https://steamcommunity.com/my/tradeoffers/";
+export const CS2_OFFER_REMINDER_AFTER_SECS = 86_400n; // 24 h
 
 export type Recipient = "seller" | "buyer" | "arbiter";
 
@@ -16,6 +20,14 @@ export interface MailContext {
   orderUrl: string;
   /** Only for OrderPaid: when the seller must ship by. */
   shipBy?: bigint | null;
+  /** Sale category; omitted or `"physical"` keeps physical copy untouched. */
+  category?: ListingCategory;
+  /** CS2 only: seller SteamID64 to verify against impostor bots. */
+  sellerSteamId64?: string | null;
+  /** CS2 only: 48 h deadline for the buyer to accept the Steam offer. */
+  acceptBy?: bigint | null;
+  /** CS2 only: on-chain `claimDeadline(order)` when funds would release if no dispute is opened. */
+  claimBy?: bigint | null;
 }
 
 export interface Mail {
@@ -31,17 +43,82 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-/** Plain, readable mail: one or two short paragraphs and the link. */
-function mail(to: Recipient, subject: string, body: string[], ctx: MailContext, cta = "Ver la orden"): Mail {
-  const text = [...body, "", `${cta}: ${ctx.orderUrl}`, "", "Vaultix · Pago protegido"].join("\n");
+/** Plain, readable mail: one or two short paragraphs and the link(s). */
+function mail(
+  to: Recipient,
+  subject: string,
+  body: string[],
+  ctx: MailContext,
+  cta = "Ver la orden",
+  extraLink?: { label: string; url: string },
+): Mail {
+  const linksText = extraLink
+    ? [`${extraLink.label}: ${extraLink.url}`, `${cta}: ${ctx.orderUrl}`]
+    : [`${cta}: ${ctx.orderUrl}`];
+  const linksHtml = extraLink
+    ? [
+        `<p style="margin:16px 0 8px"><a href="${escapeHtml(extraLink.url)}">${escapeHtml(extraLink.label)}</a></p>`,
+        `<p style="margin:8px 0 16px"><a href="${escapeHtml(ctx.orderUrl)}">${escapeHtml(cta)}</a></p>`,
+      ]
+    : [`<p style="margin:16px 0"><a href="${escapeHtml(ctx.orderUrl)}">${escapeHtml(cta)}</a></p>`];
+  const text = [...body, "", ...linksText, "", "Vaultix · Pago protegido"].join("\n");
   const html = [
     `<div style="font-family:Inter,Arial,sans-serif;font-size:16px;line-height:1.5">`,
     ...body.map((p) => `<p style="margin:0 0 12px">${escapeHtml(p)}</p>`),
-    `<p style="margin:16px 0"><a href="${escapeHtml(ctx.orderUrl)}">${escapeHtml(cta)}</a></p>`,
+    ...linksHtml,
     `<p style="margin:24px 0 0;font-size:12px">Vaultix · Pago protegido</p>`,
     `</div>`,
   ].join("");
   return { to, subject, text, html };
+}
+
+function cs2SellerVerificationLine(ctx: MailContext): string {
+  const steamId = ctx.sellerSteamId64?.trim() || null;
+  if (steamId) {
+    return `Verificá el remitente antes de aceptar: SteamID ${steamId} (https://steamcommunity.com/profiles/${steamId}). Aceptá solo si viene de este perfil para evitar bots impostores.`;
+  }
+  return "Verificá el perfil del vendedor en la página de la orden antes de aceptar. Aceptá solo si viene de este perfil para evitar bots impostores.";
+}
+
+function cs2AcceptDeadlineLine(acceptBy: bigint | null | undefined): string {
+  return acceptBy
+    ? `Tenés 48 h (hasta el ${formatDeadline(acceptBy)}) para aceptarla en Steam.`
+    : "Tenés 48 h para aceptarla en Steam.";
+}
+
+/** 24 h reminder when the snapshot still shows the CS2 item in the seller's inventory (B-19). */
+export function cs2OfferReminderMail(ctx: MailContext): Mail {
+  const product = ctx.product ?? "tu skin de CS2";
+  return mail(
+    "buyer",
+    `Recordatorio: tu oferta en Steam por ${product} sigue pendiente.`,
+    [
+      `Todavía vemos ${product} en el inventario del vendedor: parece que aún no aceptaste la oferta en Steam.`,
+      cs2SellerVerificationLine(ctx),
+      cs2AcceptDeadlineLine(ctx.acceptBy),
+    ],
+    ctx,
+    "Ver la orden",
+    { label: "Abrir tus ofertas en Steam", url: STEAM_TRADE_OFFERS_URL },
+  );
+}
+
+/**
+ * Pure rule for the 24 h CS2 offer reminder (B-19): fires once 24 h have
+ * passed since `shippedAt` and the latest snapshot still shows the item in the
+ * seller's inventory (and not in the buyer's, nor errored).
+ */
+export function shouldSendCs2OfferReminder(params: {
+  shippedAt: bigint;
+  now: bigint;
+  sellerStatus: SnapshotStatus;
+  buyerStatus: SnapshotStatus;
+  alreadyReminded: boolean;
+}): boolean {
+  if (params.alreadyReminded) return false;
+  if (params.shippedAt <= 0n || params.now < params.shippedAt + CS2_OFFER_REMINDER_AFTER_SECS) return false;
+  if (params.buyerStatus === "error" || params.buyerStatus === "present") return false;
+  return params.sellerStatus === "present";
 }
 
 /** The mails one new event triggers (02 §4). Events not in the table send nothing. */
@@ -68,6 +145,25 @@ export function mailsFor(event: Pick<OrderEventRow, "event_type" | "payload">, c
       ];
     }
     case "OrderShipped":
+      if (ctx.category === "cs2") {
+        const vaultLine = ctx.claimBy
+          ? `Tu plata queda en bóveda hasta que confirmes que la recibiste o venza el plazo de reclamo (${formatDeadline(ctx.claimBy)}).`
+          : "Tu plata queda en bóveda hasta que confirmes que la recibiste o venza el plazo de reclamo.";
+        return [
+          mail(
+            "buyer",
+            `El vendedor te mandó la oferta en Steam por ${product}: aceptala.`,
+            [
+              `El vendedor te mandó la oferta en Steam: aceptala. ${vaultLine}`,
+              cs2SellerVerificationLine(ctx),
+              cs2AcceptDeadlineLine(ctx.acceptBy),
+            ],
+            ctx,
+            "Ver la orden",
+            { label: "Abrir tus ofertas en Steam", url: STEAM_TRADE_OFFERS_URL },
+          ),
+        ];
+      }
       return [
         mail(
           "buyer",
