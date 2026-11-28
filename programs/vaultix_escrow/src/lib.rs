@@ -35,8 +35,19 @@ pub mod vaultix_escrow {
         order_id: u64,
         amount: u64,
         listing_hash: [u8; 32],
+        ship_deadline_secs: Option<i64>,
+        claim_window_secs: Option<i64>,
+        delivery_window_secs: Option<i64>,
     ) -> Result<()> {
-        handle_create_order(ctx, order_id, amount, listing_hash)
+        handle_create_order(
+            ctx,
+            order_id,
+            amount,
+            listing_hash,
+            ship_deadline_secs,
+            claim_window_secs,
+            delivery_window_secs,
+        )
     }
 
     pub fn pay(ctx: Context<Pay>) -> Result<()> {

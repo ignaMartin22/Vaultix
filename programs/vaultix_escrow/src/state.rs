@@ -47,12 +47,16 @@ pub struct Order {
     pub dispute_deposit_bps: u16,
     pub ship_deadline_secs: i64,
     pub claim_window_secs: i64,
+    /// Claim window counted from a reported delivery (07 §3.1).
+    pub delivery_window_secs: i64,
     pub listing_hash: [u8; 32],
     pub tracking_hash: Option<[u8; 32]>,
     pub dispute_deposit: u64,
     pub created_at: i64,
     pub paid_at: i64,
     pub shipped_at: i64,
+    /// Unix seconds set by `mark_delivered`; 0 = delivery not reported (07 §3.1).
+    pub delivered_at: i64,
     pub rent_payer: Pubkey,
     pub bump: u8,
 }
