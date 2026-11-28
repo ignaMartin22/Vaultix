@@ -110,9 +110,11 @@ La disponibilidad de las APIs de Andreani, OCA y Correo Argentino **no está ver
 
 | Momento | Comprador ve | Vendedor ve |
 | --- | --- | --- |
-| Enviado, sin entrega informada | "Si el correo no informa la entrega, el plazo vence el {fallback}" | "Cobrás el {fallback}, o antes si se informa la entrega" |
-| Entrega informada | "Entregado el {fecha}. Tenés hasta el {deadline} para reclamar" | "Entregado el {fecha}. Cobrás el {deadline}" |
+| Enviado, sin entrega informada | "Si el correo no informa la entrega, el plazo para reclamar vence el {fallback}. Si la informa, tenés {delivery_window} desde la entrega" | "Si el correo no informa la entrega, cobrás el {fallback}. Si la informa, cobrás a los {delivery_window} de la entrega, o antes si el comprador confirma" |
+| Entrega informada | "Registramos la entrega el {fecha}. Tenés hasta el {deadline} para reclamar" | "Registramos la entrega el {fecha}. Cobrás el {deadline}, o antes si el comprador confirma" |
 | CS2, aceptación detectada | "En protección hasta el {deadline}" | "Cobrás el {deadline}" |
+
+No se le promete al vendedor que cobra antes si se informa la entrega: una entrega informada tarde en la ventana de respaldo corre la fecha más allá de `fallback` (§3.2). `{fecha}` es cuando el backend registró la entrega (`delivered_at`), que puede llegar hasta un día después de la real: por eso "Registramos" y no "Entregado".
 
 Las fechas salen siempre de `claim_deadline(order)` replicada en `web/lib/deadlines.ts` con los mismos tests que el programa.
 

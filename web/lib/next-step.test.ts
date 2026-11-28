@@ -47,6 +47,26 @@ describe("nextStep", () => {
     expect(nextStep(order("Disputed"), "buyer", PAID_AT).text).toMatch(/evidencia/);
   });
 
+  it("dates a shipped order from the registered delivery (07 §5)", () => {
+    const delivered = order("Shipped", { deliveredAt: PAID_AT + 86_400n });
+    expect(nextStep(delivered, "seller", PAID_AT + 86_400n).text).toMatch(/^Entregado: cobrás el \d\d\/\d\d$/);
+    expect(nextStep(delivered, "buyer", PAID_AT + 86_400n)).toMatchObject({
+      text: expect.stringMatching(/^Entregado: confirmá o reclamá hasta el \d\d\/\d\d$/),
+      action: true,
+    });
+    expect(nextStep(delivered, "buyer", PAID_AT + 86_400n, "cs2").text).toMatch(/^En protección hasta el \d\d\/\d\d$/);
+    expect(nextStep(delivered, "seller", PAID_AT + 86_400n, "cs2").text).toMatch(/^Cobrás el \d\d\/\d\d$/);
+    // Until then, the backup deadline: the same cards as before 07.
+    expect(nextStep(order("Shipped"), "seller", PAID_AT).text).toMatch(/^Se libera el \d\d\/\d\d$/);
+  });
+
+  it("uses the deadline from the delivery, not the backup one", () => {
+    // Shipped on 07/11 with a 10-day backup (17/11); delivered on 08/11 with 3 days → 11/11.
+    const delivered = order("Shipped", { deliveredAt: PAID_AT + 86_400n });
+    expect(nextStep(delivered, "seller", PAID_AT + 86_400n).text).toBe("Entregado: cobrás el 11/11");
+    expect(nextStep(delivered, "seller", PAID_AT + 86_400n + 259_200n + 1n).text).toBe("Ya podés cobrar");
+  });
+
   it("covers every status for both roles, and closed orders", () => {
     const statuses: OrderStatus[] = ["Created", "Paid", "Shipped", "Disputed", "Released", "Refunded", "Resolved"];
     for (const s of statuses) {

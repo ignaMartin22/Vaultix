@@ -4,13 +4,14 @@ import { useQuery } from "@tanstack/react-query";
 import { PublicKey } from "@solana/web3.js";
 import { useState } from "react";
 
+import { days } from "@/components/RulesSummary";
 import { TxButton } from "@/components/TxButton";
 import { Button, ButtonAnchor } from "@/components/ui/Button";
 import { formatUsdc } from "@/lib/amounts";
 import { useSession } from "@/lib/auth/session";
-import { activeDeadline } from "@/lib/deadlines";
+import { activeDeadline, formatDeadline, formatShortDate } from "@/lib/deadlines";
 import { getShipment } from "@/lib/order-client";
-import { LIVE_POLL_MS } from "@/lib/order-status";
+import { claimCopy, claimStage, LIVE_POLL_MS } from "@/lib/order-status";
 import { CARRIER_LABELS, CARRIER_SITES } from "@/lib/tracking";
 import { vaultixKeys } from "@/lib/tx/useVaultixTx";
 import type { OrderAccount } from "@/lib/vaultix/contract";
@@ -65,15 +66,27 @@ export function BuyerActions({ orderPda, order }: { orderPda: string; order: Ord
 
   if (order.status === "Shipped") {
     const site = shipment.data ? CARRIER_SITES[shipment.data.carrier] : undefined;
+    // Only physical sales reach this page for now: the listing doesn't carry its category yet (W-13).
+    const stage = claimStage(order, "physical");
+    const copyInput = (d: string) => ({
+      deadline: d,
+      deliveredOn: formatShortDate(order.deliveredAt),
+      window: days(order.deliveryWindowSecs),
+    });
+    const detail = deadline ? claimCopy(stage, "buyer", copyInput(formatDeadline(deadline.at))).detail : null;
     return (
       <div className="flex flex-col gap-4">
         <StateNote title="El vendedor ya despachó.">
           {deadline ? (
             <Deadline at={deadline.at}>
-              {(d) => (expired ? `Venció el plazo para reclamar (${d}).` : `Podés reclamar hasta el ${d}. Después el pago se libera solo.`)}
+              {(d) => (expired ? `Venció el plazo para reclamar (${d}).` : claimCopy(stage, "buyer", copyInput(d)).line)}
             </Deadline>
           ) : null}
-          {expired ? <p>Ya no se puede abrir un reclamo: el pago queda para el vendedor.</p> : null}
+          {expired ? (
+            <p>Ya no se puede abrir un reclamo: el pago queda para el vendedor.</p>
+          ) : detail ? (
+            <p>{detail}</p>
+          ) : null}
           <FactBlock label="Seguimiento">
             {shipment.data ? (
               <>

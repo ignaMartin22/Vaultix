@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PublicKey } from "@solana/web3.js";
 import { useParams } from "next/navigation";
 
@@ -135,6 +135,7 @@ export function OrderPage() {
   const { orderId } = useParams<{ orderId: string }>();
   const session = useSession();
   const toast = useToast();
+  const queryClient = useQueryClient();
   const valid = isPubkey(orderId);
 
   const listing = useQuery({
@@ -164,6 +165,19 @@ export function OrderPage() {
   });
 
   if (!valid) return <Unavailable />;
+  /** Mock only: what the backend does when a carrier reports the delivery (07 §4.2). */
+  function simulateDelivery() {
+    const client = getVaultixClient();
+    if (!isMockClient(client)) return;
+    try {
+      client.mockMarkDelivered(new PublicKey(orderId));
+    } catch {
+      toast.show("Ya no se puede informar la entrega: venció el plazo desde el envío.", "error");
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: vaultixKeys.order(orderId) });
+  }
+
   if (listing.isPending || order.isPending) return <Loading label="Abriendo el link…" className="py-10" />;
   if (listing.isError || order.isError) {
     return <ErrorNote className="py-10">No pudimos cargar este link. Probá de nuevo en un rato.</ErrorNote>;
@@ -276,6 +290,11 @@ export function OrderPage() {
                 Cambiá a la otra
               </button>
             </p>
+            {o.status === "Shipped" && o.deliveredAt === 0n && o.deliveryWindowSecs > 0n ? (
+              <button type="button" className="link min-h-11 self-start text-body" onClick={simulateDelivery}>
+                Simulá que el correo informó la entrega
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>

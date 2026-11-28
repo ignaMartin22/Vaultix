@@ -3,12 +3,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { PublicKey } from "@solana/web3.js";
 
+import { days } from "@/components/RulesSummary";
 import { TxButton } from "@/components/TxButton";
 import { useSession } from "@/lib/auth/session";
-import { activeDeadline, formatDeadline, nextCrankRun } from "@/lib/deadlines";
+import { activeDeadline, formatDeadline, formatShortDate, nextCrankRun } from "@/lib/deadlines";
 import { formatUsdc } from "@/lib/amounts";
 import { computeReleaseSplit } from "@/lib/fees";
 import { getBuyerAddress, getShipment } from "@/lib/order-client";
+import { claimCopy, claimStage } from "@/lib/order-status";
 import { CARRIER_LABELS } from "@/lib/tracking";
 import { vaultixKeys } from "@/lib/tx/useVaultixTx";
 import type { OrderAccount } from "@/lib/vaultix/contract";
@@ -73,19 +75,28 @@ export function SellerActions({ orderPda, order }: { orderPda: string; order: Or
   }
 
   if (order.status === "Shipped") {
+    // Only physical sales reach this page for now: the listing doesn't carry its category yet (W-13).
+    const stage = claimStage(order, "physical");
+    const copyInput = (d: string) => ({
+      deadline: d,
+      deliveredOn: formatShortDate(order.deliveredAt),
+      window: days(order.deliveryWindowSecs),
+    });
+    const detail = deadline && !expired ? claimCopy(stage, "seller", copyInput(formatDeadline(deadline.at))).detail : null;
     return (
       <div className="flex flex-col gap-4">
         <StateNote title="Lo despachaste.">
           {deadline ? (
             <Deadline at={deadline.at}>
-              {(d) => (expired ? `Ya podés cobrar: el plazo de reclamo venció (${d}).` : `Tu pago se libera el ${d}, o antes si el comprador confirma.`)}
+              {(d) => (expired ? `Ya podés cobrar: el plazo de reclamo venció (${d}).` : claimCopy(stage, "seller", copyInput(d)).line)}
             </Deadline>
           ) : null}
+          {detail ? <p>{detail}</p> : null}
           {deadline ? (
             <p>
               {expired
                 ? "Cobralo con el botón de abajo. Si no lo hacés, te lo acreditamos solos"
-                : "Desde ese momento lo cobrás con un botón acá. Si no lo hacés, te lo acreditamos solos"}{" "}
+                : "Cuando venza el plazo, lo cobrás con un botón acá. Si no lo hacés, te lo acreditamos solos"}{" "}
               a partir del <span className="text-bone">{formatDeadline(nextCrankRun(deadline.at))}</span>.
             </p>
           ) : null}
