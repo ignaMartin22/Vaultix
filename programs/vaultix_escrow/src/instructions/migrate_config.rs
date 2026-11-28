@@ -70,7 +70,7 @@ pub fn handle_migrate_config(
     if top_up > 0 {
         system_program::transfer(
             CpiContext::new(
-                ctx.accounts.system_program.to_account_info(),
+                ctx.accounts.system_program.key(),
                 system_program::Transfer {
                     from: ctx.accounts.admin.to_account_info(),
                     to: config_info.to_account_info(),
@@ -79,7 +79,7 @@ pub fn handle_migrate_config(
             top_up,
         )?;
     }
-    config_info.realloc(new_len, false)?;
+    config_info.resize(new_len)?;
 
     let mut data = config_info.try_borrow_mut_data()?;
     let mut writer: &mut [u8] = &mut data[..];
