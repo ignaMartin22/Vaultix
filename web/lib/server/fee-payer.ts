@@ -15,15 +15,16 @@ import { decodeTransaction, validateSponsoredTx } from "./sponsor-validate";
 /** Circle's devnet USDC, when `NEXT_PUBLIC_USDC_MINT` is unset. */
 const DEFAULT_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 
-export function parseSecretKey(json: string): Keypair {
+export function parseSecretKey(json: string, envVar = "FEE_PAYER_SECRET_KEY"): Keypair {
+  const expected = `${envVar} must be a JSON array of 64 bytes`;
   let bytes: unknown;
   try {
     bytes = JSON.parse(json);
   } catch {
-    throw new Error("FEE_PAYER_SECRET_KEY must be a JSON array of 64 bytes");
+    throw new Error(expected);
   }
   if (!Array.isArray(bytes) || bytes.length !== 64 || !bytes.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)) {
-    throw new Error("FEE_PAYER_SECRET_KEY must be a JSON array of 64 bytes");
+    throw new Error(expected);
   }
   return Keypair.fromSecretKey(Uint8Array.from(bytes));
 }

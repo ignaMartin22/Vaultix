@@ -11,6 +11,7 @@ export interface ServerEnv {
   sponsorDailyLimit: number;
   criptoyaExchange: string;
   feePayerSecretKey?: string;
+  deliveryOracleSecret?: string;
   heliusWebhookAuth?: string;
   cronSecret?: string;
   resendApiKey?: string;
@@ -61,6 +62,7 @@ export function parseServerEnv(source: Source): ServerEnv {
     sponsorDailyLimit,
     criptoyaExchange: optional(source, "CRIPTOYA_EXCHANGE") ?? "lemoncash",
     feePayerSecretKey: optional(source, "FEE_PAYER_SECRET_KEY"),
+    deliveryOracleSecret: optional(source, "DELIVERY_ORACLE_SECRET"),
     heliusWebhookAuth: optional(source, "HELIUS_WEBHOOK_AUTH"),
     cronSecret: optional(source, "CRON_SECRET"),
     resendApiKey: optional(source, "RESEND_API_KEY"),
