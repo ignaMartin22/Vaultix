@@ -22,6 +22,7 @@ import type { TxPhase } from "@/lib/tx/run";
 import { useVaultixTx, vaultixKeys } from "@/lib/tx/useVaultixTx";
 import { getVaultixClient } from "@/lib/vaultix/client";
 
+import { CategoryEyebrow } from "./CategoryEyebrow";
 import { SellForm, type SellFormValues } from "./SellForm";
 import { SellSuccess } from "./SellSuccess";
 import { LoginHint } from "@/components/LoginHint";
@@ -130,7 +131,7 @@ export function SellFlow() {
   if (!session.authenticated) {
     return (
       <div className="flex max-w-xl flex-col gap-8">
-        <PageIntro eyebrow="Vender" title="Creá tu link de pago">
+        <PageIntro eyebrow={<CategoryEyebrow label="Producto" />} title="Creá tu link de pago">
           Tu comprador paga y la plata queda en bóveda hasta que le llega. Para empezar, entrá con tu email, Google o Phantom.
         </PageIntro>
         <div className="flex flex-col gap-3">
@@ -174,7 +175,10 @@ export function SellFlow() {
 
   return (
     <div className="flex flex-col gap-12">
-      <PageIntro eyebrow="Vender" title="Creá tu link de pago">
+      <PageIntro
+        eyebrow={<CategoryEyebrow label="Producto" canChange={step === "form"} />}
+        title="Creá tu link de pago"
+      >
         Tu comprador paga y la plata queda en bóveda hasta que le llega.
       </PageIntro>
       <SellForm
